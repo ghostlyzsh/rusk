@@ -1,10 +1,13 @@
 pub mod lexer;
 pub mod parser;
+pub mod span;
 
 use anyhow::Result;
 use clap::Parser as ClapParser;
 use crate::lexer::tokenize;
+use crate::parser::error::ParseError;
 use crate::parser::Parser;
+use crate::span::SourceFile;
 
 #[derive(ClapParser)]
 struct Options {
@@ -19,10 +22,42 @@ fn main() -> Result<()> {
     let tokens = tokenize(&contents).collect::<Vec<_>>();
 
     println!("{:?}", tokens);
-    let mut parser = Parser::new(tokenize(&contents), &contents);
-    let expr = parser.expr();
+    let source_file = SourceFile::new(contents.clone());
+    let mut parser = Parser::new(tokenize(&contents), source_file.clone());
+    let mut exprs_result = Vec::new();
+    loop {
+        let expr = parser.expr_statement();
+        exprs_result.push(expr);
+        if parser.is_eof() {
+            break;
+        }
+    }
+    let mut did_error = false;
+    let exprs = exprs_result.iter().filter_map(|expr| {
+        match expr {
+            Ok(expr) => Some(expr),
+            Err(e) => {
+                if let Some(error) = e.downcast_ref::<ParseError>() {
+                    let mut error = error.clone();
+                    let (line_number, line_start) = source_file.get_line_number_pos(error.position);
+                    error.line_number = Some(line_number + 1);
+                    error.col_number = Some(error.position - line_start + 1);
+                    error.line = source_file.get_line(line_number);
+                    eprintln!("{}", error);
+                } else {
+                    eprintln!("{}", e);
+                }
+                did_error = true;
+                None
+            }
+        }
+    }).collect::<Vec<_>>();
+    // don't do codegen with incomplete expressions
+    if did_error {
+        return Ok(());
+    }
 
-    println!("{:?}", expr);
+    println!("{:?}", exprs);
 
     Ok(())
 }

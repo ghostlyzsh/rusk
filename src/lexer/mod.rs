@@ -4,10 +4,10 @@ use TokenKind::*;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub kind: TokenKind,
-    pub len: u32,
+    pub len: usize,
 }
 impl Token {
-    pub fn new(kind: TokenKind, len: u32) -> Self {
+    pub fn new(kind: TokenKind, len: usize) -> Self {
         Self { kind, len }
     }
 }
@@ -16,7 +16,7 @@ impl Token {
 pub enum TokenKind {
     Newline,
     Whitespace,
-    Indent(u32), // some amount of indent
+    Indent(usize), // some amount of indent
 
     BraceIdent(String), // {identifier, probably a misformed variable
     Variable(String), // {identifier}, identifier surrounded in curly braces; whitespace not allowed
@@ -130,8 +130,8 @@ impl<'a> Cursor<'a> {
     }
 
     // returns amount of already consumed characters
-    pub fn pos_within_token(&mut self) -> u32 {
-        (self.len_remaining - self.chars.as_str().len()) as u32
+    pub fn pos_within_token(&mut self) -> usize {
+        self.len_remaining - self.chars.as_str().len()
     }
     pub fn reset_pos_within_token(&mut self) {
         self.len_remaining = self.chars.as_str().len();
@@ -149,7 +149,7 @@ impl<'a> Cursor<'a> {
 
     pub fn advance_token(&mut self) -> Token {
         let Some(first_char) = self.bump() else {
-            return Token::new(TokenKind::Eof, 0);
+            return Token::new(Eof, 0);
         };
 
         let token_kind = match first_char {
@@ -199,11 +199,7 @@ impl<'a> Cursor<'a> {
             _ => Unknown
         };
 
-        if token_kind == Newline {
-            self.hit_newline = true;
-        } else {
-            self.hit_newline = false;
-        }
+        self.hit_newline = token_kind == Newline;
         let token = Token::new(token_kind, self.pos_within_token());
         self.reset_pos_within_token();
 
@@ -211,7 +207,7 @@ impl<'a> Cursor<'a> {
     }
 
     fn indentation(&mut self, first_char: char) -> TokenKind {
-        let mut indent_count: u32 = 0;
+        let mut indent_count: usize = 0;
         if first_char == ' ' {
             indent_count += 1;
         } else if first_char == '\t' {
