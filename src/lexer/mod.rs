@@ -18,19 +18,26 @@ pub enum TokenKind {
     Whitespace,
     Indent(u32), // some amount of indent
 
+    BraceIdent(String), // {identifier, probably a misformed variable
+    Variable(String), // {identifier}, identifier surrounded in curly braces; whitespace not allowed
     Ident(String), // any valid identifier or keyword
+    Number(f64),
+    NumberDot,
 
     OpenParen, // (
     CloseParen, // )
     OpenBrace, // {
     CloseBrace, // }
     Colon, // :
+    ColonColon, // ::
     Plus, // +
     Star, // *
     Slash, // /
     Minus, // -
     Gt, // >
     Lt, // <
+    GtEq, // >=
+    LtEq, // <=
     Eq, // =
 
     // unexpected token for the interpreter
@@ -40,7 +47,7 @@ pub enum TokenKind {
     Eof,
 }
 
-pub fn tokenize(input: &str) -> impl Iterator<Item = Token> {
+pub fn tokenize(input: &str) -> impl Iterator<Item = Token> + Clone {
     let mut cursor = Cursor::new(input);
     std::iter::from_fn(move || {
         let token = cursor.advance_token();
@@ -83,10 +90,15 @@ fn continues_ident(c: char) -> bool {
         | '_'
     )
 }
+fn is_digit(c: char) -> bool {
+    matches!(c, '0'..='9')
+}
 
 
 const EOF_CHAR: char = '\0';
+const ZERO: u8 = '0' as u8;
 
+#[derive(Clone)]
 pub struct Cursor<'a> {
     chars: Chars<'a>,
     len_remaining: usize,
@@ -108,6 +120,13 @@ impl<'a> Cursor<'a> {
 
     pub fn bump(&mut self) -> Option<char> {
         self.chars.next()
+    }
+
+    pub fn bump_if(&mut self, c: char) -> bool {
+        if self.first() == c {
+            self.bump();
+            true
+        } else { false}
     }
 
     // returns amount of already consumed characters
@@ -137,20 +156,45 @@ impl<'a> Cursor<'a> {
             ' ' | '\t' if self.hit_newline => self.indentation(first_char),
             c if is_whitespace(c) => self.whitespace(),
             c if starts_ident(c) => self.ident(c),
+            c if is_digit(c) => self.number(c),
             '\n' => {
                 Newline
+            },
+            '{' => {
+                if starts_ident(self.first()) {
+                    self.variable()
+                } else {
+                    OpenBrace
+                }
             },
             '+' => Plus,
             '*' => Star,
             '/' => Slash,
             '-' => Minus,
             '=' => Eq,
-            '>' => Gt,
-            '<' => Lt,
-            ':' => Colon,
+            '>' => {
+                if self.bump_if('=') {
+                    GtEq
+                } else {
+                    Gt
+                }
+            },
+            '<' => {
+                if self.bump_if('=') {
+                    LtEq
+                } else {
+                    Lt
+                }
+            },
+            ':' => {
+                if self.bump_if(':') {
+                    ColonColon
+                } else {
+                    Colon
+                }
+            },
             '(' => OpenParen,
             ')' => CloseParen,
-            '{' => OpenBrace,
             '}' => CloseBrace,
             _ => Unknown
         };
@@ -195,13 +239,58 @@ impl<'a> Cursor<'a> {
         self.eat_while(is_whitespace);
         Whitespace
     }
+
+    fn number(&mut self, first_char: char) -> TokenKind {
+        let mut number: f64 = ((first_char as u8) - ZERO) as f64;
+        while is_digit(self.first()) {
+            // safe because is_digit confirms not EOF
+            let digit = self.bump().unwrap();
+            number *= 10.0;
+            number += ((digit as u8) - ZERO) as f64;
+        }
+        if self.bump_if('.') {
+            // start processing decimal part
+            if !is_digit(self.first()) {
+                return NumberDot;
+            }
+            let mut after_decimal_counter = 0;
+            while is_digit(self.first()) {
+                // safe because is_digit confirms not EOF
+                let digit = self.bump().unwrap();
+                after_decimal_counter += 1;
+                number += ((digit as u8) - ZERO) as f64 * 10.0_f64.powi(-after_decimal_counter);
+            }
+        }
+
+        Number(number)
+    }
+
+    fn variable(&mut self) -> TokenKind {
+        let c = self.first();
+        self.bump();
+        let mut ident = c.to_string();
+        ident += &self.eat_ident();
+        if self.first() == '}' {
+            self.bump();
+        } else {
+            return BraceIdent(ident);
+        }
+
+        Variable(ident)
+    }
     fn ident(&mut self, c: char) -> TokenKind {
         let mut ident = c.to_string();
+        ident += &self.eat_ident();
+
+        Ident(ident)
+    }
+    fn eat_ident(&mut self) -> String {
+        let mut ident = String::new();
         while continues_ident(self.first()) {
             // unwrap is safe because continues_ident guarantees no EOF
             ident.push(self.bump().unwrap());
         }
 
-        Ident(ident)
+        ident
     }
 }

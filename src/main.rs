@@ -1,8 +1,10 @@
 pub mod lexer;
+pub mod parser;
 
 use anyhow::Result;
 use clap::Parser as ClapParser;
 use crate::lexer::tokenize;
+use crate::parser::Parser;
 
 #[derive(ClapParser)]
 struct Options {
@@ -17,6 +19,10 @@ fn main() -> Result<()> {
     let tokens = tokenize(&contents).collect::<Vec<_>>();
 
     println!("{:?}", tokens);
+    let mut parser = Parser::new(tokenize(&contents), &contents);
+    let expr = parser.expr();
+
+    println!("{:?}", expr);
 
     Ok(())
 }

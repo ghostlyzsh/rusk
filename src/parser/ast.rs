@@ -1,0 +1,22 @@
+#[derive(Debug, Clone, PartialEq)]
+pub struct Expr {
+    pub kind: ExprKind,
+    //pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExprKind {
+    Variable(String),
+    Literal(LitKind),
+    
+    Add(Box<Expr>, Box<Expr>),
+    Sub(Box<Expr>, Box<Expr>),
+    Mul(Box<Expr>, Box<Expr>),
+    Div(Box<Expr>, Box<Expr>),
+    Group(Box<Expr>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LitKind {
+    Number(f64),
+}
