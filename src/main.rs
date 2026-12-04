@@ -19,8 +19,8 @@ fn main() -> Result<()> {
 
     let contents = std::fs::read_to_string(options.input.clone())?;
 
-    let tokens = tokenize(&contents, 0).collect::<Vec<_>>();
-    println!("{:?}", tokens);
+    // let tokens = tokenize(&contents, 0).collect::<Vec<_>>();
+    // println!("{:?}", tokens);
 
     let source_file = SourceFile::new(contents.clone());
     let mut parser = Parser::new(tokenize(&contents, 0), source_file.clone());
@@ -57,7 +57,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    println!("{:?}", exprs);
+    println!("{:#?}", exprs);
 
     Ok(())
 }

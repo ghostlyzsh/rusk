@@ -23,6 +23,7 @@ pub enum TokenKind {
     Variable(String), // {identifier}, identifier surrounded in curly braces; whitespace not allowed
     Ident(String), // any valid identifier or keyword
     Number(f64),
+    Text(String, bool), // any text surrounded by double quotes, (text, did_close)
     NumberDot,
 
     OpenParen, // (
@@ -163,6 +164,7 @@ impl<'a> Cursor<'a> {
             c if is_whitespace(c) => self.whitespace(),
             c if starts_ident(c) => self.ident(c),
             c if is_digit(c) => self.number(c),
+            '"' => self.string(),
             '\n' => {
                 Newline
             },
@@ -266,6 +268,17 @@ impl<'a> Cursor<'a> {
         }
 
         Number(number)
+    }
+    fn string(&mut self) -> TokenKind {
+        let mut s = String::new();
+        while !self.is_eof() && self.first() != '"' {
+            s.push(self.bump().unwrap());
+        }
+        if self.is_eof() || self.first() == '\n' {
+            return Text(s, false);
+        }
+        self.bump(); // consume the closing quote
+        Text(s, true)
     }
 
     fn variable(&mut self) -> TokenKind {

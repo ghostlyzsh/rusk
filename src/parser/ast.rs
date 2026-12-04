@@ -1,7 +1,9 @@
+use crate::span::Span;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expr {
     pub kind: ExprKind,
-    //pub span: Span,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -19,4 +21,5 @@ pub enum ExprKind {
 #[derive(Debug, Clone, PartialEq)]
 pub enum LitKind {
     Number(f64),
+    Text(String),
 }

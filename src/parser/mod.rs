@@ -70,7 +70,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         if let Some(token) = &peek && token.kind == Newline {
             self.next();
         } else if peek.is_none() {} else {
-            return Err(self.error(ExpectedNewline, Span::at(self.current_pos), "Expected newline after expression"));
+            return Err(self.error(ExpectedNewline, expr.span, "Expected newline after expression"));
         }
         Ok(expr)
     }
@@ -85,9 +85,11 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             let rhs = self.factor()?;
             lhs = match op.kind {
                 Plus => Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
                     kind: ExprKind::Add(Box::new(lhs), Box::new(rhs)),
                 },
                 Minus => Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
                     kind: ExprKind::Sub(Box::new(lhs), Box::new(rhs)),
                 },
                 _ => unreachable!(),
@@ -103,6 +105,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                 self.next();
                 let rhs = self.factor()?;
                 return Ok(Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
                     kind: ExprKind::Mul(Box::new(lhs), Box::new(rhs)),
                 });
             }
@@ -110,6 +113,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                 self.next();
                 let rhs = self.factor()?;
                 return Ok(Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
                     kind: ExprKind::Div(Box::new(lhs), Box::new(rhs)),
                 });
             }
@@ -126,13 +130,24 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             Number(n) => {
                 Ok(Expr {
                     kind: ExprKind::Literal(LitKind::Number(n)),
+                    span: next.span,
+                })
+            }
+            Text(str, did_close) => {
+                if !did_close {
+                    return Err(self.error(UnclosedString, next.span, "Unclosed string literal"));
+                }
+                Ok(Expr {
+                    kind: ExprKind::Literal(LitKind::Text(str)),
+                    span: next.span,
                 })
             }
             OpenParen => {
                 let expr = self.expr()?;
                 match self.next() {
-                    Some(Token { kind: CloseParen, .. }) => Ok(Expr {
+                    Some(Token { kind: CloseParen, span: close_paren_span }) => Ok(Expr {
                         kind: ExprKind::Group(Box::new(expr)),
+                        span: Span::new(next.span.start, close_paren_span.end),
                     }),
                     _ => Err(self.error(UnexpectedToken, next.span, "Expected closing parenthesis \')\'")),
                 }

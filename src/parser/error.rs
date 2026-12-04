@@ -65,4 +65,5 @@ pub enum ErrorKind {
     UnexpectedToken,
     UnexpectedEndOfLine,
     ExpectedNewline,
+    UnclosedString,
 }
