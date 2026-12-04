@@ -1,6 +1,6 @@
 use crate::lexer::{Token, TokenKind};
 use crate::lexer::TokenKind::*;
-use crate::parser::ast::{Expr, ExprKind, LitKind};
+use crate::parser::ast::{Block, Expr, ExprKind, LitKind};
 use anyhow::{Error, Result};
 use crate::parser::error::{ErrorKind, ParseError};
 use crate::parser::error::ErrorKind::*;
@@ -60,6 +60,14 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     }
 
     pub fn expr_statement(&mut self) -> Result<Expr> {
+        if let Some(peek) = self.first() {
+            if let Ident(ident) = peek.kind {
+                match ident.as_str() {
+                    "if" => return self.if_expr(),
+                    _ => {}
+                }
+            }
+        }
         let expr = match self.expr() {
             Ok(expr) => expr,
             Err(e) => {
@@ -81,7 +89,6 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             if let Ident(ident) = peek.kind {
                 match ident.as_str() {
                     "set" => return self.set_expr(),
-                    "if" => return self.if_expr(),
                     _ => {}
                 }
             }
@@ -119,18 +126,13 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         }
 
         // process block
-        let mut statements = Vec::new();
-        while let Some(Token { kind, .. }) = self.first()
-            && let Indent(indent_amount) = kind
-            && indent_amount == *self.indentation_stack.last().unwrap_or(&0) {
-            self.next();
-            let statement = self.expr_statement()?;
-            statements.push(statement);
-        }
+        let block = self.block()?;
+
+        self.indentation_stack.pop();
 
         Ok(Expr {
-            span: Span::new(if_span.start, statements.last().map(|s| s.span.end).unwrap_or(condition.span.end)),
-            kind: ExprKind::If(Box::new(condition), statements),
+            span: Span::new(if_span.start, block.span.end),
+            kind: ExprKind::If(Box::new(condition), block),
         })
     }
     pub fn set_expr(&mut self) -> Result<Expr> {
@@ -155,6 +157,21 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         Ok(Expr {
             span: Span::new(start_span.start, expr.span.end),
             kind: ExprKind::Set(Box::new(variable), Box::new(expr)),
+        })
+    }
+    pub fn block(&mut self) -> Result<Block> {
+        let mut statements = Vec::new();
+        while let Some(Token { kind, .. }) = self.first()
+            && let Indent(indent_amount) = kind
+            && indent_amount == *self.indentation_stack.last().unwrap_or(&0) {
+            self.next();
+            let statement = self.expr_statement()?;
+            statements.push(statement);
+        }
+        Ok(Block {
+            span: Span::new(statements.first().map(|s| s.span.start).unwrap_or(self.current_pos),
+                            statements.last().map(|s| s.span.end).unwrap_or(self.current_pos)),
+            exprs: statements,
         })
     }
     pub fn variable(&mut self) -> Result<Expr> {

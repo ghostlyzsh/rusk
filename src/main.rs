@@ -1,9 +1,11 @@
 pub mod lexer;
 pub mod parser;
 pub mod span;
+pub mod codegen;
 
 use anyhow::Result;
 use clap::Parser as ClapParser;
+use crate::codegen::CodegenContext;
 use crate::lexer::tokenize;
 use crate::parser::error::ParseError;
 use crate::parser::Parser;
@@ -56,6 +58,8 @@ fn main() -> Result<()> {
     if did_error {
         return Ok(());
     }
+
+    let codegen_context = CodegenContext::new(source_file);
 
     println!("{:#?}", exprs);
 
