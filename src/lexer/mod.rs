@@ -1,14 +1,15 @@
 use std::str::Chars;
 use TokenKind::*;
+use crate::span::Span;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub kind: TokenKind,
-    pub len: usize,
+    pub span: Span,
 }
 impl Token {
-    pub fn new(kind: TokenKind, len: usize) -> Self {
-        Self { kind, len }
+    pub fn new(kind: TokenKind, span: Span) -> Self {
+        Self { kind, span }
     }
 }
 
@@ -47,8 +48,8 @@ pub enum TokenKind {
     Eof,
 }
 
-pub fn tokenize(input: &str) -> impl Iterator<Item = Token> + Clone {
-    let mut cursor = Cursor::new(input);
+pub fn tokenize(input: &str, start_offset: usize) -> impl Iterator<Item = Token> + Clone {
+    let mut cursor = Cursor::new(input, start_offset);
     std::iter::from_fn(move || {
         let token = cursor.advance_token();
         if token.kind != Eof { Some(token) } else { None }
@@ -101,15 +102,19 @@ const ZERO: u8 = '0' as u8;
 #[derive(Clone)]
 pub struct Cursor<'a> {
     chars: Chars<'a>,
+    start_offset: usize, // where does this cursor input start in the source file
     len_remaining: usize,
+    position_counter: usize,
     hit_newline: bool,
 }
 
 impl<'a> Cursor<'a> {
-    pub fn new(input: &'a str) -> Self {
+    pub fn new(input: &'a str, start_offset: usize) -> Self {
         Cursor {
+            start_offset,
             chars: input.chars(),
             len_remaining: input.len(),
+            position_counter: 0,
             hit_newline: false,
         }
     }
@@ -119,6 +124,7 @@ impl<'a> Cursor<'a> {
     }
 
     pub fn bump(&mut self) -> Option<char> {
+        self.position_counter += 1;
         self.chars.next()
     }
 
@@ -149,7 +155,7 @@ impl<'a> Cursor<'a> {
 
     pub fn advance_token(&mut self) -> Token {
         let Some(first_char) = self.bump() else {
-            return Token::new(Eof, 0);
+            return Token::new(Eof, Span::zero());
         };
 
         let token_kind = match first_char {
@@ -200,7 +206,8 @@ impl<'a> Cursor<'a> {
         };
 
         self.hit_newline = token_kind == Newline;
-        let token = Token::new(token_kind, self.pos_within_token());
+        let span_end = self.position_counter + self.start_offset;
+        let token = Token::new(token_kind, Span::new(span_end - self.pos_within_token(), span_end));
         self.reset_pos_within_token();
 
         token

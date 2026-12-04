@@ -58,6 +58,27 @@ impl SourceFile {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
-    
+    pub start: usize,
+    pub end: usize,
+}
+impl Span {
+    pub fn new(start: usize, end: usize) -> Self {
+        Self { start, end }
+    }
+    pub fn zero() -> Self {
+        Self { start: 0, end: 0 }
+    }
+    pub fn at(position: usize) -> Self {
+        Self { start: position, end: position+1 }
+    }
+
+    pub fn len(&self) -> usize {
+        self.end - self.start
+    }
+
+    pub fn get_slice<'a>(&self, source_file: &'a SourceFile) -> Option<&'a str> {
+        source_file.get_slice(self.start, self.end - self.start)
+    }
 }

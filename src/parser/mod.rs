@@ -4,7 +4,7 @@ use crate::parser::ast::{Expr, ExprKind, LitKind};
 use anyhow::{Error, Result};
 use crate::parser::error::{ErrorKind, ParseError};
 use crate::parser::error::ErrorKind::*;
-use crate::span::SourceFile;
+use crate::span::{SourceFile, Span};
 
 pub mod ast;
 pub mod error;
@@ -28,16 +28,16 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     fn next(&mut self) -> Option<Token> {
         let token = self.tokenizer.next();
         if let Some(ref token) = token {
-            self.current_pos += token.len;
+            self.current_pos += token.span.len();
             if token.kind == Whitespace {
-                while let Some(Token { kind, len }) = self.first() {
+                while let Some(Token { kind, span }) = self.first() {
                     if kind != Whitespace { break }
                     self.tokenizer.next();
-                    self.current_pos += len;
+                    self.current_pos += span.len();
                 }
                 let token = self.tokenizer.next();
                 if let Some(ref token) = token {
-                    self.current_pos += token.len;
+                    self.current_pos += token.span.len();
                 }
                 return token;
             }
@@ -70,7 +70,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         if let Some(token) = &peek && token.kind == Newline {
             self.next();
         } else if peek.is_none() {} else {
-            return Err(self.error(ExpectedNewline, 0, "Expected newline after expression"));
+            return Err(self.error(ExpectedNewline, Span::at(self.current_pos), "Expected newline after expression"));
         }
         Ok(expr)
     }
@@ -120,7 +120,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     }
     pub fn literal(&mut self) -> Result<Expr> {
         let Some(next) = self.next() else {
-            return Err(self.error(EarlyEof, 0, "Unexpected end of input"));
+            return Err(self.error(EarlyEof, Span::at(self.current_pos), "Unexpected end of input"));
         };
         match next.kind {
             Number(n) => {
@@ -134,27 +134,27 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                     Some(Token { kind: CloseParen, .. }) => Ok(Expr {
                         kind: ExprKind::Group(Box::new(expr)),
                     }),
-                    _ => Err(self.error(UnexpectedToken, next.len, "Expected closing parenthesis \')\'")),
+                    _ => Err(self.error(UnexpectedToken, next.span, "Expected closing parenthesis \')\'")),
                 }
             }
-            Newline => Err(self.error(UnexpectedEndOfLine, 0, "Unexpected end of line")),
-            Unknown => Err(self.error(UnknownToken, next.len,
-                          format!("Unknown character \'{}\'", self.source_file.get_char(self.current_pos - next.len).unwrap()))),
+            Newline => Err(self.error(UnexpectedEndOfLine, next.span, "Unexpected end of line")),
+            Unknown => Err(self.error(UnknownToken, next.span,
+                          format!("Unknown character \'{}\'", next.span.get_slice(&self.source_file).unwrap()))),
             token_kind => {
                 if token_kind == Eof {
-                    Err(self.error_no_msg(EarlyEof, 0))
+                    Err(self.error_no_msg(EarlyEof, Span::zero()))
                 } else {
-                    Err(self.error(UnexpectedToken, next.len,
-                        format!("Unexpected token \'{}\'", self.source_file.get_slice(self.current_pos - next.len, next.len).unwrap())))
+                    Err(self.error(UnexpectedToken, next.span,
+                        format!("Unexpected token \'{}\'", next.span.get_slice(&self.source_file).unwrap())))
                 }
             },
         }
     }
 
-    fn error(&mut self, kind: ErrorKind, len: usize, message: impl ToString) -> Error {
-        ParseError::new(kind, self.current_pos - len, len, message).into()
+    fn error(&mut self, kind: ErrorKind, span: Span, message: impl ToString) -> Error {
+        ParseError::new(kind, span, message).into()
     }
-    fn error_no_msg(&mut self, kind: ErrorKind, len: usize) -> Error {
-        ParseError::new_no_msg(kind, self.current_pos - len, len).into()
+    fn error_no_msg(&mut self, kind: ErrorKind, span: Span) -> Error {
+        ParseError::new_no_msg(kind, span).into()
     }
 }
