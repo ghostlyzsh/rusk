@@ -14,6 +14,7 @@ pub struct Parser<T: Iterator<Item = Token>> {
     current_pos: usize,
     line: usize,
     source_file: SourceFile,
+    indentation_stack: Vec<usize>,
 }
 impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     pub fn new(tokenizer: T, source_file: SourceFile) -> Self {
@@ -22,6 +23,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             current_pos: 0,
             line: 0,
             source_file,
+            indentation_stack: Vec::new(),
         }
     }
 
@@ -75,8 +77,115 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         Ok(expr)
     }
     pub fn expr(&mut self) -> Result<Expr> {
-
+        if let Some(peek) = self.first() {
+            if let Ident(ident) = peek.kind {
+                match ident.as_str() {
+                    "set" => return self.set_expr(),
+                    "if" => return self.if_expr(),
+                    _ => {}
+                }
+            }
+        }
         self.term()
+    }
+    pub fn if_expr(&mut self) -> Result<Expr> {
+        let Token { span: if_span, .. } = self.next().unwrap(); // consume 'if'
+
+        let condition = self.expr()?;
+
+        if let Some(Token { kind, span }) = self.first() && kind == Colon {
+            if kind != Colon {
+                return Err(self.error(UnexpectedToken, span, "Expected colon after if condition"));
+            }
+        } else {
+            return Err(self.error(UnexpectedToken, Span::at(condition.span.end), "Expected colon after if condition"));
+        }
+        self.next(); // consume ':'
+
+        if let Some(Token { kind, .. }) = self.first() && kind == Newline {
+            self.next(); // consume newline
+        } else {
+            return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected newline after if condition"));
+        }
+        if let Some(Token { kind, span }) = self.first() {
+            if let Indent(indent_amount) = kind {
+                if indent_amount <= *self.indentation_stack.last().unwrap_or(&0) {
+                    return Err(self.error(UnexpectedToken, span, "Expected indentation after if condition"));
+                }
+                self.indentation_stack.push(indent_amount);
+            } else {
+                return Err(self.error(UnexpectedToken, span, "Expected indentation after if condition"));
+            }
+        }
+
+        // process block
+        let mut statements = Vec::new();
+        while let Some(Token { kind, .. }) = self.first()
+            && let Indent(indent_amount) = kind
+            && indent_amount == *self.indentation_stack.last().unwrap_or(&0) {
+            self.next();
+            let statement = self.expr_statement()?;
+            statements.push(statement);
+        }
+
+        Ok(Expr {
+            span: Span::new(if_span.start, statements.last().map(|s| s.span.end).unwrap_or(condition.span.end)),
+            kind: ExprKind::If(Box::new(condition), statements),
+        })
+    }
+    pub fn set_expr(&mut self) -> Result<Expr> {
+        // unwrap safe because we just confirmed this token exists
+        let Token { span: start_span, .. } = self.next().unwrap();
+
+        let variable = self.variable()?;
+
+        if let Some(Token { kind, span }) = self.first() {
+            if let Ident(ident) = kind && ident == "to" {} else {
+                return Err(self.error(UnexpectedToken, span, "Expected \'to\' after variable in set expression"));
+            }
+        } else if self.is_eof() {
+            return Err(self.error(EarlyEof, Span::at(self.current_pos), "Unexpected end of input"));
+        }  else {
+            return Err(self.error(Confused, Span::at(self.current_pos), "Something went wrong"));
+        };
+        self.next();
+
+        let expr = self.expr()?;
+
+        Ok(Expr {
+            span: Span::new(start_span.start, expr.span.end),
+            kind: ExprKind::Set(Box::new(variable), Box::new(expr)),
+        })
+    }
+    pub fn variable(&mut self) -> Result<Expr> {
+        let first_span = if let Some(Token { kind, span }) = self.first() && kind == OpenBrace {
+            span
+        } else {
+            return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected opening brace \'{\' for variable"));
+        };
+        self.next();
+        let name = if let Some(Token { kind, span }) = self.first() {
+            if let Ident(ident) = kind {
+                ident
+            } else {
+                return Err(self.error(UnexpectedToken, span, "Expected identifier"));
+            }
+        } else if self.is_eof() {
+            return Err(self.error(EarlyEof, Span::at(self.current_pos), "Unexpected end of input"));
+        }  else {
+            return Err(self.error(Confused, Span::at(self.current_pos), "Something went wrong"));
+        };
+        self.next();
+        let last_span = if let Some(Token { kind, span }) = self.first() && kind == CloseBrace {
+            span
+        } else {
+            return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected closing brace \'}\' for variable"));
+        };
+        self.next();
+        Ok(Expr {
+            kind: ExprKind::Variable(name),
+            span: Span::new(first_span.start, last_span.end),
+        })
     }
     pub fn term(&mut self) -> Result<Expr> {
         let mut lhs = self.factor()?;

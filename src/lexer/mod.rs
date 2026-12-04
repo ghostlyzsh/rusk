@@ -19,8 +19,6 @@ pub enum TokenKind {
     Whitespace,
     Indent(usize), // some amount of indent
 
-    BraceIdent(String), // {identifier, probably a misformed variable
-    Variable(String), // {identifier}, identifier surrounded in curly braces; whitespace not allowed
     Ident(String), // any valid identifier or keyword
     Number(f64),
     Text(String, bool), // any text surrounded by double quotes, (text, did_close)
@@ -168,13 +166,6 @@ impl<'a> Cursor<'a> {
             '\n' => {
                 Newline
             },
-            '{' => {
-                if starts_ident(self.first()) {
-                    self.variable()
-                } else {
-                    OpenBrace
-                }
-            },
             '+' => Plus,
             '*' => Star,
             '/' => Slash,
@@ -203,6 +194,7 @@ impl<'a> Cursor<'a> {
             },
             '(' => OpenParen,
             ')' => CloseParen,
+            '{' => OpenBrace,
             '}' => CloseBrace,
             _ => Unknown
         };
@@ -279,20 +271,6 @@ impl<'a> Cursor<'a> {
         }
         self.bump(); // consume the closing quote
         Text(s, true)
-    }
-
-    fn variable(&mut self) -> TokenKind {
-        let c = self.first();
-        self.bump();
-        let mut ident = c.to_string();
-        ident += &self.eat_ident();
-        if self.first() == '}' {
-            self.bump();
-        } else {
-            return BraceIdent(ident);
-        }
-
-        Variable(ident)
     }
     fn ident(&mut self, c: char) -> TokenKind {
         let mut ident = c.to_string();

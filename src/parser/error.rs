@@ -60,6 +60,7 @@ impl<'a> std::error::Error for ParseError<'a> {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
+    Confused,
     EarlyEof,
     UnknownToken,
     UnexpectedToken,

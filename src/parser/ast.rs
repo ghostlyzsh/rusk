@@ -11,6 +11,9 @@ pub enum ExprKind {
     Variable(String),
     Literal(LitKind),
     
+    Set(Box<Expr>, Box<Expr>),
+    If(Box<Expr>, Vec<Expr>),
+    
     Add(Box<Expr>, Box<Expr>),
     Sub(Box<Expr>, Box<Expr>),
     Mul(Box<Expr>, Box<Expr>),
