@@ -67,4 +67,5 @@ pub enum ErrorKind {
     UnexpectedEndOfLine,
     ExpectedNewline,
     UnclosedString,
+    IndentationError,
 }

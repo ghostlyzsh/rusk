@@ -61,11 +61,27 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
 
     pub fn expr_statement(&mut self) -> Result<Expr> {
         if let Some(peek) = self.first() {
-            if let Ident(ident) = peek.kind {
-                match ident.as_str() {
-                    "if" => return self.if_expr(),
-                    _ => {}
+            match peek.kind {
+                Ident(ident) => {
+                    match ident.as_str() {
+                        "if" => return self.if_expr(),
+                        _ => {}
+                    }
                 }
+                Newline => {
+                    self.next();
+                    return self.expr_statement();
+                }
+                Indent(indent_amount) => {
+                    if indent_amount != *self.indentation_stack.last().unwrap_or(&0) {
+                        self.next();
+                        return Err(self.error(IndentationError, peek.span, "Unexpected indentation"));
+                    } else {
+                        self.next();
+                        return self.expr_statement();
+                    }
+                }
+                _ => {}
             }
         }
         let expr = match self.expr() {
@@ -161,9 +177,17 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     }
     pub fn block(&mut self) -> Result<Block> {
         let mut statements = Vec::new();
-        while let Some(Token { kind, .. }) = self.first()
-            && let Indent(indent_amount) = kind
-            && indent_amount == *self.indentation_stack.last().unwrap_or(&0) {
+        loop {
+            if let Some(Token { kind, .. }) = self.first() {
+                if let Newline = kind {
+                    self.next();
+                    continue;
+                }
+                if let Indent(indent_amount) = kind
+                    && indent_amount == *self.indentation_stack.last().unwrap_or(&0) {} else {
+                    break;
+                }
+            }
             self.next();
             let statement = self.expr_statement()?;
             statements.push(statement);
