@@ -1,7 +1,11 @@
 use std::collections::HashMap;
+use llvm_sys::core::*;
 use llvm_sys::prelude::*;
+use crate::parser::ast::{Expr, ExprKind, LitKind};
 use crate::span::SourceFile;
+use anyhow::Result;
 
+#[derive(Debug, Clone)]
 pub struct CodegenContext {
     pub source_file: SourceFile,
     pub context: LLVMContextRef,
@@ -11,9 +15,9 @@ pub struct CodegenContext {
 }
 impl CodegenContext {
     pub fn new(source_file: SourceFile) -> Self {
-        let context = unsafe { llvm_sys::core::LLVMContextCreate() };
-        let builder = unsafe { llvm_sys::core::LLVMCreateBuilderInContext(context) };
-        let module = unsafe { llvm_sys::core::LLVMModuleCreateWithNameInContext(b"rusk\0".as_ptr() as *const i8, context) };
+        let context = unsafe { LLVMContextCreate() };
+        let builder = unsafe { LLVMCreateBuilderInContext(context) };
+        let module = unsafe { LLVMModuleCreateWithNameInContext(b"rusk\0".as_ptr() as *const i8, context) };
         Self {
             source_file,
             context,
@@ -23,7 +27,52 @@ impl CodegenContext {
         }
     }
 }
+impl Drop for CodegenContext {
+    fn drop(&mut self) {
+        unsafe {
+            LLVMDisposeBuilder(self.builder);
+            LLVMDisposeModule(self.module);
+            LLVMContextDispose(self.context);
+        }
+    }
+}
 
-/*pub fn match_expr(context: CodegenContext, expr: Expr) -> LLVMValueRef {
+// &CodegenContext reference is necessary to prevent double frees
+pub unsafe fn start_codegen(context: &CodegenContext, exprs: Vec<&Expr>) -> Result<LLVMValueRef> { unsafe {
+    let void = LLVMVoidTypeInContext(context.context);
+    let function_type = LLVMFunctionType(void, std::ptr::null_mut(), 0, LLVMBool::from(false));
+    let main = LLVMAddFunction(context.module, b"main\0".as_ptr() as *const i8, function_type);
 
-}*/
+    let bb = LLVMAppendBasicBlockInContext(context.context, main, b"entry\0".as_ptr() as *const i8);
+    LLVMPositionBuilderAtEnd(context.builder, bb);
+
+    for expr in exprs {
+        match_expr(context, expr)?;
+    }
+
+    LLVMPositionBuilderAtEnd(context.builder, bb);
+    LLVMBuildRetVoid(context.builder);
+
+    Ok(main)
+} }
+pub unsafe fn match_expr(context: &CodegenContext, expr: &Expr) -> Result<LLVMValueRef> {
+    match &expr.kind {
+        ExprKind::Literal(lit) => unsafe {
+            literal(context, expr, lit)
+        }
+        _ => {
+            Err(anyhow::anyhow!("Unimplemented expression"))
+        }
+    }
+}
+
+pub unsafe fn literal(context: &CodegenContext, expr: &Expr, lit_kind: &LitKind) -> Result<LLVMValueRef> { unsafe {
+    match lit_kind {
+        LitKind::Number(n) => {
+            Ok(LLVMConstReal(LLVMDoubleTypeInContext(context.context), *n))
+        }
+        _ => {
+            Err(anyhow::anyhow!("Unimplemented literal"))
+        }
+    }
+} }

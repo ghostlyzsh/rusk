@@ -5,7 +5,8 @@ pub mod codegen;
 
 use anyhow::Result;
 use clap::Parser as ClapParser;
-use crate::codegen::CodegenContext;
+use llvm_sys::core::LLVMDumpModule;
+use crate::codegen::{start_codegen, CodegenContext};
 use crate::lexer::tokenize;
 use crate::parser::error::ParseError;
 use crate::parser::Parser;
@@ -58,10 +59,15 @@ fn main() -> Result<()> {
     if did_error {
         return Ok(());
     }
+    println!("{:#?}", exprs);
 
     let codegen_context = CodegenContext::new(source_file);
 
-    println!("{:#?}", exprs);
+    unsafe {
+        start_codegen(&codegen_context, exprs.clone())?;
+        LLVMDumpModule(codegen_context.module);
+    }
+
 
     Ok(())
 }
