@@ -1,6 +1,6 @@
 use crate::lexer::{Token, TokenKind};
 use crate::lexer::TokenKind::*;
-use crate::parser::ast::{BinOpKind, Block, Expr, ExprKind, LitKind};
+use crate::parser::ast::{BinOpKind, Block, Expr, ExprKind, LitKind, Variable};
 use anyhow::{Error, Result};
 use crate::parser::error::{ErrorKind, ParseError};
 use crate::parser::error::ErrorKind::*;
@@ -172,7 +172,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
 
         Ok(Expr {
             span: Span::new(start_span.start, expr.span.end),
-            kind: ExprKind::Set(Box::new(variable), Box::new(expr)),
+            kind: ExprKind::Set(variable, Box::new(expr)),
         })
     }
     pub fn block(&mut self) -> Result<Block> {
@@ -198,7 +198,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             exprs: statements,
         })
     }
-    pub fn variable(&mut self) -> Result<Expr> {
+    pub fn variable(&mut self) -> Result<Variable> {
         let first_span = if let Some(Token { kind, span }) = self.first() && kind == OpenBrace {
             span
         } else {
@@ -223,8 +223,8 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected closing brace \'}\' for variable"));
         };
         self.next();
-        Ok(Expr {
-            kind: ExprKind::Variable(name),
+        Ok(Variable {
+            name,
             span: Span::new(first_span.start, last_span.end),
         })
     }

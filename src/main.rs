@@ -61,10 +61,10 @@ fn main() -> Result<()> {
     }
     println!("{:#?}", exprs);
 
-    let codegen_context = CodegenContext::new(source_file);
+    let mut codegen_context = CodegenContext::new(source_file);
 
     unsafe {
-        start_codegen(&codegen_context, exprs.clone())?;
+        start_codegen(&mut codegen_context, exprs.clone())?;
         LLVMDumpModule(codegen_context.module);
     }
 

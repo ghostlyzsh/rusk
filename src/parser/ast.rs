@@ -9,10 +9,10 @@ pub struct Expr {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExprKind {
-    Variable(String),
+    Variable(Variable),
     Literal(LitKind),
     
-    Set(Box<Expr>, Box<Expr>),
+    Set(Variable, Box<Expr>),
     If(Box<Expr>, Block),
     
     BinOp(BinOpKind, Box<Expr>, Box<Expr>),
@@ -47,4 +47,10 @@ pub enum BinOpKind {
     Sub,
     Mul,
     Div,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variable {
+    pub name: String,
+    pub span: Span,
 }
