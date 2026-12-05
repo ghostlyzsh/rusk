@@ -1,6 +1,6 @@
 use crate::lexer::{Token, TokenKind};
 use crate::lexer::TokenKind::*;
-use crate::parser::ast::{Block, Expr, ExprKind, LitKind};
+use crate::parser::ast::{BinOpKind, Block, Expr, ExprKind, LitKind};
 use anyhow::{Error, Result};
 use crate::parser::error::{ErrorKind, ParseError};
 use crate::parser::error::ErrorKind::*;
@@ -236,11 +236,11 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             lhs = match op.kind {
                 Plus => Expr {
                     span: Span::new(lhs.span.start, rhs.span.end),
-                    kind: ExprKind::Add(Box::new(lhs), Box::new(rhs)),
+                    kind: ExprKind::BinOp(BinOpKind::Add, Box::new(lhs), Box::new(rhs)),
                 },
                 Minus => Expr {
                     span: Span::new(lhs.span.start, rhs.span.end),
-                    kind: ExprKind::Sub(Box::new(lhs), Box::new(rhs)),
+                    kind: ExprKind::BinOp(BinOpKind::Sub, Box::new(lhs), Box::new(rhs)),
                 },
                 _ => unreachable!(),
             };
@@ -249,25 +249,21 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         Ok(lhs)
     }
     pub fn factor(&mut self) -> Result<Expr> {
-        let lhs = self.literal()?;
-        match self.first() {
-            Some(Token { kind: Star, .. }) => {
-                self.next();
-                let rhs = self.factor()?;
-                return Ok(Expr {
+        let mut lhs = self.literal()?;
+        while let Some(Token { kind, .. }) = self.first() && (kind == Star || kind == Slash) {
+            let op = self.next().unwrap();
+            let rhs = self.factor()?;
+            lhs = match op.kind {
+                Star => Expr {
                     span: Span::new(lhs.span.start, rhs.span.end),
-                    kind: ExprKind::Mul(Box::new(lhs), Box::new(rhs)),
-                });
-            }
-            Some(Token { kind: Slash, .. }) => {
-                self.next();
-                let rhs = self.factor()?;
-                return Ok(Expr {
+                    kind: ExprKind::BinOp(BinOpKind::Mul, Box::new(lhs), Box::new(rhs)),
+                },
+                Slash => Expr {
                     span: Span::new(lhs.span.start, rhs.span.end),
-                    kind: ExprKind::Div(Box::new(lhs), Box::new(rhs)),
-                });
-            }
-            _ => {}
+                    kind: ExprKind::BinOp(BinOpKind::Div, Box::new(lhs), Box::new(rhs)),
+                },
+                _ => unreachable!(),
+            };
         }
 
         Ok(lhs)

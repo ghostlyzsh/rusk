@@ -15,10 +15,7 @@ pub enum ExprKind {
     Set(Box<Expr>, Box<Expr>),
     If(Box<Expr>, Block),
     
-    Add(Box<Expr>, Box<Expr>),
-    Sub(Box<Expr>, Box<Expr>),
-    Mul(Box<Expr>, Box<Expr>),
-    Div(Box<Expr>, Box<Expr>),
+    BinOp(BinOpKind, Box<Expr>, Box<Expr>),
     Group(Box<Expr>),
 }
 #[derive(Debug, Clone, PartialEq)]
@@ -42,4 +39,12 @@ impl DerefMut for Block {
 pub enum LitKind {
     Number(f64),
     Text(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum BinOpKind {
+    Add,
+    Sub,
+    Mul,
+    Div,
 }
