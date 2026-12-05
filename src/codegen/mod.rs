@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use llvm_sys::core::*;
 use llvm_sys::prelude::*;
-use crate::parser::ast::{Expr, ExprKind, LitKind};
+use crate::parser::ast::{BinOpKind, Expr, ExprKind, LitKind};
 use crate::span::SourceFile;
 use anyhow::Result;
 
@@ -57,6 +57,9 @@ pub unsafe fn start_codegen(context: &CodegenContext, exprs: Vec<&Expr>) -> Resu
 } }
 pub unsafe fn match_expr(context: &CodegenContext, expr: &Expr) -> Result<LLVMValueRef> {
     match &expr.kind {
+        ExprKind::BinOp(kind, lhs, rhs) => unsafe {
+            bin_op(context, expr, kind, lhs, rhs)
+        }
         ExprKind::Literal(lit) => unsafe {
             literal(context, expr, lit)
         }
@@ -66,6 +69,17 @@ pub unsafe fn match_expr(context: &CodegenContext, expr: &Expr) -> Result<LLVMVa
     }
 }
 
+pub unsafe fn bin_op(context: &CodegenContext, expr: &Expr, kind: &BinOpKind, lhs: &Expr, rhs: &Expr) -> Result<LLVMValueRef> { unsafe {
+    let lhs_val = match_expr(context, lhs)?;
+    let rhs_val = match_expr(context, rhs)?;
+    let result = match kind {
+        BinOpKind::Add => LLVMBuildFAdd(context.builder, lhs_val, rhs_val, b"addtmp\0".as_ptr() as *const i8),
+        BinOpKind::Sub => LLVMBuildFSub(context.builder, lhs_val, rhs_val, b"subtmp\0".as_ptr() as *const i8),
+        BinOpKind::Mul => LLVMBuildFMul(context.builder, lhs_val, rhs_val, b"multmp\0".as_ptr() as *const i8),
+        BinOpKind::Div => LLVMBuildFDiv(context.builder, lhs_val, rhs_val, b"divtmp\0".as_ptr() as *const i8),
+    };
+    Ok(result)
+} }
 pub unsafe fn literal(context: &CodegenContext, expr: &Expr, lit_kind: &LitKind) -> Result<LLVMValueRef> { unsafe {
     match lit_kind {
         LitKind::Number(n) => {
