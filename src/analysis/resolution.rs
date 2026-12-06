@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use crate::parser::ast::{Expr, ExprKind, Variable};
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use crate::analysis::BindingId;
+use crate::span::error::{ErrorKind, PError};
+use crate::span::SourceFile;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScopeType {
@@ -27,10 +29,14 @@ impl Scope {
 pub struct Resolver {
     /// stack of lexical scopes, innermost scope at the end
     scopes: Vec<Scope>,
+    source_file: SourceFile,
 }
 impl Resolver {
-    pub fn new() -> Self {
-        Self { scopes: vec![] }
+    pub fn new(source_file: SourceFile) -> Self {
+        Self {
+            scopes: vec![],
+            source_file
+        }
     }
 
     pub fn resolve_expr(&mut self, expr: &mut Expr) -> Result<()> {
@@ -42,18 +48,18 @@ impl Resolver {
 
                     Ok(())
                 } else {
-                    Err(anyhow!("Unresolved variable: {}", var.name))
+                    Err(PError::new(
+                        ErrorKind::UnresolvedVariable,
+                        expr.span,
+                        format!("Unresolved variable: \"{}\"", var.name),
+                    ).into())
                 }
             }
             ExprKind::Set(var, value) => {
                 self.resolve_expr(value)?;
-                if let Some(binding_id) = self.resolve_or_create_variable(var) {
-                    var.binding_id = Some(binding_id);
+                var.binding_id = Some(self.resolve_or_create_variable(var));
 
-                    Ok(())
-                } else {
-                    Err(anyhow!("Unresolved variable: {}", var.name))
-                }
+                Ok(())
             }
             ExprKind::BinOp(_, lhs, rhs) => {
                 self.resolve_expr(lhs)?;
@@ -79,16 +85,16 @@ impl Resolver {
         }
         None
     }
-    pub fn resolve_or_create_variable(&mut self, var: &Variable) -> Option<BindingId> {
+    pub fn resolve_or_create_variable(&mut self, var: &Variable) -> BindingId {
         if let Some(binding_id) = self.resolve_variable(var) {
-            Some(binding_id)
+            binding_id
         } else {
             // Create a new binding
             let binding_id = BindingId::new();
             let mut new_scope = Scope::new(ScopeType::Variable);
             new_scope.bindings.insert(var.name.clone(), binding_id);
             self.scopes.push(new_scope);
-            Some(binding_id)
+            binding_id
         }
     }
 }

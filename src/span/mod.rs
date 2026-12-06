@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+pub mod error;
+
 #[derive(Debug, Clone)]
 pub struct SourceFile {
     pub src: String,

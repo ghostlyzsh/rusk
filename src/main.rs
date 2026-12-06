@@ -11,7 +11,7 @@ use llvm_sys::core::LLVMDumpModule;
 use crate::analysis::resolution::Resolver;
 use crate::codegen::{start_codegen, CodegenContext};
 use crate::lexer::tokenize;
-use crate::parser::error::ParseError;
+use span::error::PError;
 use crate::parser::Parser;
 use crate::span::SourceFile;
 
@@ -43,12 +43,9 @@ fn main() -> Result<()> {
         match expr {
             Ok(expr) => Some(expr.clone()),
             Err(e) => {
-                if let Some(error) = e.downcast_ref::<ParseError>() {
+                if let Some(error) = e.downcast_ref::<PError>() {
                     let mut error = error.clone();
-                    let (line_number, line_start) = source_file.get_line_number_pos(error.span.start);
-                    error.line_number = Some(line_number + 1);
-                    error.col_number = Some(error.span.start - line_start + 1);
-                    error.line = source_file.get_line(line_number);
+                    error.fill_in_data(&source_file);
                     eprintln!("{}", error);
                 } else {
                     eprintln!("{}", e);
@@ -62,9 +59,21 @@ fn main() -> Result<()> {
     if did_error {
         return Ok(());
     }
-    let mut resolver = Resolver::new();
+    let mut resolver = Resolver::new(source_file.clone());
     for expr in exprs.iter_mut() {
-        resolver.resolve_expr(expr)?;
+        if let Err(e) = resolver.resolve_expr(expr) {
+            if let Some(error) = e.downcast_ref::<PError>() {
+                let mut error = error.clone();
+                error.fill_in_data(&source_file);
+                eprintln!("{}", error);
+            } else {
+                eprintln!("{}", e);
+            }
+            did_error = true;
+        }
+    }
+    if did_error {
+        return Ok(());
     }
 
     let mut codegen_context = CodegenContext::new(source_file);

@@ -2,12 +2,11 @@ use crate::lexer::{Token, TokenKind};
 use crate::lexer::TokenKind::*;
 use crate::parser::ast::{BinOpKind, Block, Expr, ExprKind, LitKind, Variable};
 use anyhow::{Error, Result};
-use crate::parser::error::{ErrorKind, ParseError};
-use crate::parser::error::ErrorKind::*;
+use crate::span::error::{ErrorKind, PError};
+use crate::span::error::ErrorKind::*;
 use crate::span::{SourceFile, Span};
 
 pub mod ast;
-pub mod error;
 
 pub struct Parser<T: Iterator<Item = Token>> {
     tokenizer: T,
@@ -302,8 +301,8 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             OpenBrace => {
                 let variable = self.variable(next.span.start)?;
                 Ok(Expr {
+                    span: Span::new(next.span.start, variable.span.end),
                     kind: ExprKind::Variable(variable),
-                    span: next.span,
                 })
             }
             Newline => Err(self.error(UnexpectedEndOfLine, next.span, "Unexpected end of line")),
@@ -321,9 +320,9 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     }
 
     fn error(&mut self, kind: ErrorKind, span: Span, message: impl ToString) -> Error {
-        ParseError::new(kind, span, message).into()
+        PError::new(kind, span, message).into()
     }
     fn error_no_msg(&mut self, kind: ErrorKind, span: Span) -> Error {
-        ParseError::new_no_msg(kind, span).into()
+        PError::new_no_msg(kind, span).into()
     }
 }

@@ -1,13 +1,13 @@
 use std::borrow::Cow;
 use std::fmt::Display;
-use crate::span::Span;
+use crate::span::{SourceFile, Span};
 
 const RED: &str = "\x1b[1;91m";
 const BLUE: &str = "\x1b[1;94m";
 const RESET: &str = "\x1b[0m";
 
 #[derive(Debug, Clone)]
-pub struct ParseError<'a> {
+pub struct PError<'a> {
     pub kind: ErrorKind,
     pub span: Span,
     pub line_number: Option<usize>,
@@ -15,7 +15,7 @@ pub struct ParseError<'a> {
     pub line: Option<Cow<'a, str>>,
     pub message: Option<String>,
 }
-impl<'a> ParseError<'a> {
+impl<'a> PError<'a> {
     pub fn new(kind: ErrorKind, span: Span, message: impl ToString) -> Self {
         Self {
             kind,
@@ -36,9 +36,17 @@ impl<'a> ParseError<'a> {
             message: None,
         }
     }
+    pub fn fill_in_data(&mut self, source_file: &'a SourceFile) {
+        let (line_number, line_start) = source_file.get_line_number_pos(self.span.start);
+        let line = source_file.get_line(line_number);
+        let col_number = self.span.start - line_start + 1;
+        self.line = line;
+        self.line_number = Some(col_number);
+        self.col_number = Some(col_number);
+    }
 }
 
-impl<'a> Display for ParseError<'a> {
+impl<'a> Display for PError<'a> {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let (Some(line_number), Some(col_number), Some(line), Some(message))
             = (&self.line_number, &self.col_number, &self.line, &self.message) {
@@ -56,10 +64,11 @@ impl<'a> Display for ParseError<'a> {
         }
     }
 }
-impl<'a> std::error::Error for ParseError<'a> {}
+impl<'a> std::error::Error for PError<'a> {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
+    // parser error
     Confused,
     EarlyEof,
     UnknownToken,
@@ -68,4 +77,6 @@ pub enum ErrorKind {
     ExpectedNewline,
     UnclosedString,
     IndentationError,
+
+    UnresolvedVariable,
 }
