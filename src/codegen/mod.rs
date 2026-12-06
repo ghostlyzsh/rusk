@@ -1,11 +1,10 @@
 use std::collections::HashMap;
-use std::ffi::CString;
-use std::str::FromStr;
 use llvm_sys::core::*;
 use llvm_sys::prelude::*;
 use crate::parser::ast::{BinOpKind, Expr, ExprKind, LitKind, Variable};
 use crate::span::SourceFile;
 use anyhow::Result;
+use crate::analysis::BindingId;
 use crate::analysis::ty::Ty;
 
 #[derive(Debug, Clone)]
@@ -14,7 +13,7 @@ pub struct CodegenContext {
     pub context: LLVMContextRef,
     pub builder: LLVMBuilderRef,
     pub module: LLVMModuleRef,
-    pub named_values: HashMap<String, LLVMValueRef>,
+    pub named_values: HashMap<BindingId, (String, LLVMValueRef)>,
     pub types: HashMap<Ty, LLVMTypeRef>,
 }
 impl CodegenContext {
@@ -82,17 +81,20 @@ pub unsafe fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LL
 
 pub unsafe fn set_expr(context: &mut CodegenContext, variable: &Variable, value: &Expr) -> Result<LLVMValueRef> { unsafe {
     let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
-    let alloca = LLVMBuildAlloca(context.builder, *any_type, CString::from_str(&variable.name)?.as_ptr());
+    let binding_id = variable.binding_id.expect("Name resolution failed to provide binding id.");
+    let alloca = LLVMBuildAlloca(context.builder, *any_type, variable.name.as_ptr() as *const i8);
     let value = match_expr(context, value)?;
     LLVMBuildStore(context.builder, value, alloca);
-    context.named_values.insert(variable.name.clone(), alloca);
+    // binding_id.unwrap() is safe here because the resolver is guaranteed to have worked
+    context.named_values.insert(binding_id, (variable.name.clone(), alloca));
     Ok(value)
 } }
 
 pub unsafe fn emit_variable(context: &mut CodegenContext, variable: &Variable) -> Result<LLVMValueRef> { unsafe {
-    if let Some(alloca) = context.named_values.get(&variable.name) {
+    let binding_id = variable.binding_id.expect("Name resolution failed to provide binding id.");
+    if let Some((name, alloca)) = context.named_values.get(&binding_id) {
         let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
-        let value = LLVMBuildLoad2(context.builder, *any_type, *alloca, CString::from_str(&variable.name)?.as_ptr());
+        let value = LLVMBuildLoad2(context.builder, *any_type, *alloca, name.as_ptr() as *const i8);
         Ok(value)
     } else {
         Err(anyhow::anyhow!("Undefined variable: {}", variable.name))

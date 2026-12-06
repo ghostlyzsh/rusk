@@ -19,4 +19,7 @@ impl BindingId {
     pub fn get_id(&self) -> usize {
         self.0
     }
+    pub fn get_id_cstring(&self) -> String {
+        self.0.to_string() + "\0"
+    }
 }
