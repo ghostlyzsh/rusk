@@ -91,12 +91,12 @@ fn continues_ident(c: char) -> bool {
     )
 }
 fn is_digit(c: char) -> bool {
-    matches!(c, '0'..='9')
+    c.is_ascii_digit()
 }
 
 
 const EOF_CHAR: char = '\0';
-const ZERO: u8 = '0' as u8;
+const ZERO: u8 = b'0';
 
 #[derive(Clone)]
 pub struct Cursor<'a> {

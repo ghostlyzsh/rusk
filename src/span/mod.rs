@@ -79,6 +79,9 @@ impl Span {
     pub fn len(&self) -> usize {
         self.end - self.start
     }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 
     pub fn get_slice<'a>(&self, source_file: &'a SourceFile) -> Option<&'a str> {
         source_file.get_slice(self.start, self.end - self.start)

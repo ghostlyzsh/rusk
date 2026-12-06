@@ -100,12 +100,10 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         Ok(expr)
     }
     pub fn expr(&mut self) -> Result<Expr> {
-        if let Some(peek) = self.first() {
-            if let Ident(ident) = peek.kind {
-                match ident.as_str() {
-                    "set" => return self.set_expr(),
-                    _ => {}
-                }
+        if let Some(peek) = self.first() && let Ident(ident) = peek.kind {
+            match ident.as_str() {
+                "set" => return self.set_expr(),
+                _ => {}
             }
         }
         self.term()

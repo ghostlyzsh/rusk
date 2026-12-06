@@ -3,7 +3,6 @@ use crate::parser::ast::{Expr, ExprKind, Variable};
 use anyhow::Result;
 use crate::analysis::BindingId;
 use crate::span::error::{ErrorKind, PError};
-use crate::span::SourceFile;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScopeType {
@@ -29,13 +28,16 @@ impl Scope {
 pub struct Resolver {
     /// stack of lexical scopes, innermost scope at the end
     scopes: Vec<Scope>,
-    source_file: SourceFile,
+}
+impl Default for Resolver {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 impl Resolver {
-    pub fn new(source_file: SourceFile) -> Self {
+    pub fn new() -> Self {
         Self {
             scopes: vec![],
-            source_file
         }
     }
 

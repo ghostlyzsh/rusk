@@ -4,7 +4,6 @@ pub mod span;
 pub mod codegen;
 pub mod analysis;
 
-use std::ops::DerefMut;
 use anyhow::Result;
 use clap::Parser as ClapParser;
 use llvm_sys::core::LLVMDumpModule;
@@ -59,7 +58,7 @@ fn main() -> Result<()> {
     if did_error {
         return Ok(());
     }
-    let mut resolver = Resolver::new(source_file.clone());
+    let mut resolver = Resolver::new();
     for expr in exprs.iter_mut() {
         if let Err(e) = resolver.resolve_expr(expr) {
             if let Some(error) = e.downcast_ref::<PError>() {

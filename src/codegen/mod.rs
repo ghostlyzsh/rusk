@@ -20,7 +20,7 @@ impl CodegenContext {
     pub fn new(source_file: SourceFile) -> Self {
         let context = unsafe { LLVMContextCreate() };
         let builder = unsafe { LLVMCreateBuilderInContext(context) };
-        let module = unsafe { LLVMModuleCreateWithNameInContext(b"rusk\0".as_ptr() as *const i8, context) };
+        let module = unsafe { LLVMModuleCreateWithNameInContext(c"rusk".as_ptr(), context) };
         Self {
             source_file,
             context,
@@ -42,12 +42,12 @@ impl Drop for CodegenContext {
 }
 
 // &CodegenContext reference is necessary to prevent double frees
-pub unsafe fn start_codegen(context: &mut CodegenContext, exprs: Vec<Expr>) -> Result<LLVMValueRef> { unsafe {
+pub fn start_codegen(context: &mut CodegenContext, exprs: Vec<Expr>) -> Result<LLVMValueRef> { unsafe {
     let void = LLVMVoidTypeInContext(context.context);
     let function_type = LLVMFunctionType(void, std::ptr::null_mut(), 0, LLVMBool::from(false));
-    let main = LLVMAddFunction(context.module, b"main\0".as_ptr() as *const i8, function_type);
+    let main = LLVMAddFunction(context.module, c"main".as_ptr(), function_type);
 
-    let bb = LLVMAppendBasicBlockInContext(context.context, main, b"entry\0".as_ptr() as *const i8);
+    let bb = LLVMAppendBasicBlockInContext(context.context, main, c"entry".as_ptr());
     LLVMPositionBuilderAtEnd(context.builder, bb);
 
     for expr in exprs {
@@ -59,18 +59,18 @@ pub unsafe fn start_codegen(context: &mut CodegenContext, exprs: Vec<Expr>) -> R
 
     Ok(main)
 } }
-pub unsafe fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LLVMValueRef> {
+pub fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LLVMValueRef> {
     match &expr.kind {
-        ExprKind::BinOp(kind, lhs, rhs) => unsafe {
+        ExprKind::BinOp(kind, lhs, rhs) => {
             bin_op(context, expr, kind, lhs, rhs)
         }
-        ExprKind::Literal(lit) => unsafe {
+        ExprKind::Literal(lit) => {
             literal(context, expr, lit)
         }
-        ExprKind::Set(variable, value) => unsafe {
+        ExprKind::Set(variable, value) => {
             set_expr(context, variable, value)
         }
-        ExprKind::Variable(variable) => unsafe {
+        ExprKind::Variable(variable) => {
             emit_variable(context, variable)
         }
         _ => {
@@ -79,7 +79,7 @@ pub unsafe fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LL
     }
 }
 
-pub unsafe fn set_expr(context: &mut CodegenContext, variable: &Variable, value: &Expr) -> Result<LLVMValueRef> { unsafe {
+pub fn set_expr(context: &mut CodegenContext, variable: &Variable, value: &Expr) -> Result<LLVMValueRef> { unsafe {
     let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
     let binding_id = variable.binding_id.expect("Name resolution failed to provide binding id.");
     let alloca = LLVMBuildAlloca(context.builder, *any_type, variable.name.as_ptr() as *const i8);
@@ -90,7 +90,7 @@ pub unsafe fn set_expr(context: &mut CodegenContext, variable: &Variable, value:
     Ok(value)
 } }
 
-pub unsafe fn emit_variable(context: &mut CodegenContext, variable: &Variable) -> Result<LLVMValueRef> { unsafe {
+pub fn emit_variable(context: &mut CodegenContext, variable: &Variable) -> Result<LLVMValueRef> { unsafe {
     let binding_id = variable.binding_id.expect("Name resolution failed to provide binding id.");
     if let Some((name, alloca)) = context.named_values.get(&binding_id) {
         let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
@@ -100,18 +100,18 @@ pub unsafe fn emit_variable(context: &mut CodegenContext, variable: &Variable) -
         Err(anyhow::anyhow!("Undefined variable: {}", variable.name))
     }
 } }
-pub unsafe fn bin_op(context: &mut CodegenContext, expr: &Expr, kind: &BinOpKind, lhs: &Expr, rhs: &Expr) -> Result<LLVMValueRef> { unsafe {
+pub fn bin_op(context: &mut CodegenContext, _expr: &Expr, kind: &BinOpKind, lhs: &Expr, rhs: &Expr) -> Result<LLVMValueRef> { unsafe {
     let lhs_val = match_expr(context, lhs)?;
     let rhs_val = match_expr(context, rhs)?;
     let result = match kind {
-        BinOpKind::Add => LLVMBuildFAdd(context.builder, lhs_val, rhs_val, b"addtmp\0".as_ptr() as *const i8),
-        BinOpKind::Sub => LLVMBuildFSub(context.builder, lhs_val, rhs_val, b"subtmp\0".as_ptr() as *const i8),
-        BinOpKind::Mul => LLVMBuildFMul(context.builder, lhs_val, rhs_val, b"multmp\0".as_ptr() as *const i8),
-        BinOpKind::Div => LLVMBuildFDiv(context.builder, lhs_val, rhs_val, b"divtmp\0".as_ptr() as *const i8),
+        BinOpKind::Add => LLVMBuildFAdd(context.builder, lhs_val, rhs_val, c"addtmp".as_ptr()),
+        BinOpKind::Sub => LLVMBuildFSub(context.builder, lhs_val, rhs_val, c"subtmp".as_ptr()),
+        BinOpKind::Mul => LLVMBuildFMul(context.builder, lhs_val, rhs_val, c"multmp".as_ptr()),
+        BinOpKind::Div => LLVMBuildFDiv(context.builder, lhs_val, rhs_val, c"divtmp".as_ptr()),
     };
     Ok(result)
 } }
-pub unsafe fn literal(context: &CodegenContext, expr: &Expr, lit_kind: &LitKind) -> Result<LLVMValueRef> { unsafe {
+pub fn literal(context: &CodegenContext, _expr: &Expr, lit_kind: &LitKind) -> Result<LLVMValueRef> { unsafe {
     match lit_kind {
         LitKind::Number(n) => {
             Ok(LLVMConstReal(LLVMDoubleTypeInContext(context.context), *n))

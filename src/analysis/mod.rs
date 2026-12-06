@@ -9,6 +9,11 @@ pub fn next_binding_id() -> BindingId {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BindingId(usize);
+impl Default for BindingId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl BindingId {
     pub fn new() -> Self {
         next_binding_id()
