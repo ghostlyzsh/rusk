@@ -286,6 +286,18 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                     span: next.span,
                 })
             }
+            Ident(ident) if ident == "true" => {
+                Ok(Expr {
+                    kind: ExprKind::Literal(LitKind::Bool(true)),
+                    span: next.span,
+                })
+            }
+            Ident(ident) if ident == "false" => {
+                Ok(Expr {
+                    kind: ExprKind::Literal(LitKind::Bool(false)),
+                    span: next.span,
+                })
+            }
             OpenParen => {
                 let expr = self.expr()?;
                 match self.next() {

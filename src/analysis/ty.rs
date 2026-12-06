@@ -3,5 +3,6 @@ pub enum Ty {
     Void,
     Number,
     Text,
+    Bool,
     Any,
 }

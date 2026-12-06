@@ -40,6 +40,7 @@ impl DerefMut for Block {
 pub enum LitKind {
     Number(f64),
     Text(String),
+    Bool(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]

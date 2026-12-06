@@ -104,10 +104,10 @@ pub fn bin_op(context: &mut CodegenContext, _expr: &Expr, kind: &BinOpKind, lhs:
     let lhs_val = match_expr(context, lhs)?;
     let rhs_val = match_expr(context, rhs)?;
     let result = match kind {
-        BinOpKind::Add => LLVMBuildFAdd(context.builder, lhs_val, rhs_val, c"addtmp".as_ptr()),
-        BinOpKind::Sub => LLVMBuildFSub(context.builder, lhs_val, rhs_val, c"subtmp".as_ptr()),
-        BinOpKind::Mul => LLVMBuildFMul(context.builder, lhs_val, rhs_val, c"multmp".as_ptr()),
-        BinOpKind::Div => LLVMBuildFDiv(context.builder, lhs_val, rhs_val, c"divtmp".as_ptr()),
+        BinOpKind::Add => LLVMBuildFAdd(context.builder, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::Sub => LLVMBuildFSub(context.builder, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::Mul => LLVMBuildFMul(context.builder, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::Div => LLVMBuildFDiv(context.builder, lhs_val, rhs_val, c"".as_ptr()),
     };
     Ok(result)
 } }
@@ -115,6 +115,9 @@ pub fn literal(context: &CodegenContext, _expr: &Expr, lit_kind: &LitKind) -> Re
     match lit_kind {
         LitKind::Number(n) => {
             Ok(LLVMConstReal(LLVMDoubleTypeInContext(context.context), *n))
+        }
+        LitKind::Bool(value) => {
+            Ok(LLVMConstInt(LLVMInt8TypeInContext(context.context), if *value { 1 } else { 0 }, LLVMBool::from(false)))
         }
         _ => {
             Err(anyhow::anyhow!("Unimplemented literal"))
