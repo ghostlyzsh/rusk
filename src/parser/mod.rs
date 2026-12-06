@@ -155,7 +155,13 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         // unwrap safe because we just confirmed this token exists
         let Token { span: start_span, .. } = self.next().unwrap();
 
-        let variable = self.variable()?;
+        let first_span = if let Some(Token { kind, span }) = self.first() && kind == OpenBrace {
+            span
+        } else {
+            return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected opening brace \'{\' for variable"));
+        };
+        self.next();
+        let variable = self.variable(first_span.start)?;
 
         if let Some(Token { kind, span }) = self.first() {
             if let Ident(ident) = kind && ident == "to" {} else {
@@ -198,13 +204,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             exprs: statements,
         })
     }
-    pub fn variable(&mut self) -> Result<Variable> {
-        let first_span = if let Some(Token { kind, span }) = self.first() && kind == OpenBrace {
-            span
-        } else {
-            return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected opening brace \'{\' for variable"));
-        };
-        self.next();
+    pub fn variable(&mut self, span_start: usize) -> Result<Variable> {
         let name = if let Some(Token { kind, span }) = self.first() {
             if let Ident(ident) = kind {
                 ident
@@ -226,7 +226,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         Ok(Variable {
             name,
             binding_id: None,
-            span: Span::new(first_span.start, last_span.end),
+            span: Span::new(span_start, last_span.end),
         })
     }
     pub fn term(&mut self) -> Result<Expr> {
@@ -250,7 +250,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         Ok(lhs)
     }
     pub fn factor(&mut self) -> Result<Expr> {
-        let mut lhs = self.literal()?;
+        let mut lhs = self.primary()?;
         while let Some(Token { kind, .. }) = self.first() && (kind == Star || kind == Slash) {
             let op = self.next().unwrap();
             let rhs = self.factor()?;
@@ -269,7 +269,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
 
         Ok(lhs)
     }
-    pub fn literal(&mut self) -> Result<Expr> {
+    pub fn primary(&mut self) -> Result<Expr> {
         let Some(next) = self.next() else {
             return Err(self.error(EarlyEof, Span::at(self.current_pos), "Unexpected end of input"));
         };
@@ -298,6 +298,13 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                     }),
                     _ => Err(self.error(UnexpectedToken, next.span, "Expected closing parenthesis \')\'")),
                 }
+            }
+            OpenBrace => {
+                let variable = self.variable(next.span.start)?;
+                Ok(Expr {
+                    kind: ExprKind::Variable(variable),
+                    span: next.span,
+                })
             }
             Newline => Err(self.error(UnexpectedEndOfLine, next.span, "Unexpected end of line")),
             Unknown => Err(self.error(UnknownToken, next.span,
