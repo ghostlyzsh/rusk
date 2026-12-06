@@ -1,5 +1,3 @@
-pub mod ty;
-
 use std::collections::HashMap;
 use std::ffi::CString;
 use std::str::FromStr;
@@ -8,7 +6,7 @@ use llvm_sys::prelude::*;
 use crate::parser::ast::{BinOpKind, Expr, ExprKind, LitKind, Variable};
 use crate::span::SourceFile;
 use anyhow::Result;
-use crate::codegen::ty::Type;
+use crate::analysis::ty::Ty;
 
 #[derive(Debug, Clone)]
 pub struct CodegenContext {
@@ -17,7 +15,7 @@ pub struct CodegenContext {
     pub builder: LLVMBuilderRef,
     pub module: LLVMModuleRef,
     pub named_values: HashMap<String, LLVMValueRef>,
-    pub types: HashMap<Type, LLVMTypeRef>,
+    pub types: HashMap<Ty, LLVMTypeRef>,
 }
 impl CodegenContext {
     pub fn new(source_file: SourceFile) -> Self {
@@ -45,7 +43,7 @@ impl Drop for CodegenContext {
 }
 
 // &CodegenContext reference is necessary to prevent double frees
-pub unsafe fn start_codegen(context: &mut CodegenContext, exprs: Vec<&Expr>) -> Result<LLVMValueRef> { unsafe {
+pub unsafe fn start_codegen(context: &mut CodegenContext, exprs: Vec<Expr>) -> Result<LLVMValueRef> { unsafe {
     let void = LLVMVoidTypeInContext(context.context);
     let function_type = LLVMFunctionType(void, std::ptr::null_mut(), 0, LLVMBool::from(false));
     let main = LLVMAddFunction(context.module, b"main\0".as_ptr() as *const i8, function_type);
@@ -54,7 +52,7 @@ pub unsafe fn start_codegen(context: &mut CodegenContext, exprs: Vec<&Expr>) -> 
     LLVMPositionBuilderAtEnd(context.builder, bb);
 
     for expr in exprs {
-        match_expr(context, expr)?;
+        match_expr(context, &expr)?;
     }
 
     LLVMPositionBuilderAtEnd(context.builder, bb);
@@ -83,7 +81,7 @@ pub unsafe fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LL
 }
 
 pub unsafe fn set_expr(context: &mut CodegenContext, variable: &Variable, value: &Expr) -> Result<LLVMValueRef> { unsafe {
-    let any_type = context.types.entry(Type::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
+    let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
     let alloca = LLVMBuildAlloca(context.builder, *any_type, CString::from_str(&variable.name)?.as_ptr());
     let value = match_expr(context, value)?;
     LLVMBuildStore(context.builder, value, alloca);
@@ -93,7 +91,7 @@ pub unsafe fn set_expr(context: &mut CodegenContext, variable: &Variable, value:
 
 pub unsafe fn emit_variable(context: &mut CodegenContext, variable: &Variable) -> Result<LLVMValueRef> { unsafe {
     if let Some(alloca) = context.named_values.get(&variable.name) {
-        let any_type = context.types.entry(Type::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
+        let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
         let value = LLVMBuildLoad2(context.builder, *any_type, *alloca, CString::from_str(&variable.name)?.as_ptr());
         Ok(value)
     } else {

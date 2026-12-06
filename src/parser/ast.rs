@@ -1,4 +1,5 @@
 use std::ops::{Deref, DerefMut};
+use crate::analysis::BindingId;
 use crate::span::Span;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11,10 +12,10 @@ pub struct Expr {
 pub enum ExprKind {
     Variable(Variable),
     Literal(LitKind),
-    
+
     Set(Variable, Box<Expr>),
     If(Box<Expr>, Block),
-    
+
     BinOp(BinOpKind, Box<Expr>, Box<Expr>),
     Group(Box<Expr>),
 }
@@ -52,5 +53,6 @@ pub enum BinOpKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variable {
     pub name: String,
+    pub binding_id: Option<BindingId>,
     pub span: Span,
 }

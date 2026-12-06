@@ -1,0 +1,94 @@
+use std::collections::HashMap;
+use crate::parser::ast::{Expr, ExprKind, Variable};
+use anyhow::{anyhow, Result};
+use crate::analysis::BindingId;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopeType {
+    Variable,
+    Block,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    /// map of variable name to binding ID
+    pub bindings: HashMap<String, BindingId>,
+    pub scope_type: ScopeType,
+}
+impl Scope {
+    pub fn new(scope_type: ScopeType) -> Self {
+        Self {
+            bindings: HashMap::new(),
+            scope_type,
+        }
+    }
+}
+
+pub struct Resolver {
+    /// stack of lexical scopes, innermost scope at the end
+    scopes: Vec<Scope>,
+}
+impl Resolver {
+    pub fn new() -> Self {
+        Self { scopes: vec![] }
+    }
+
+    pub fn resolve_expr(&mut self, expr: &mut Expr) -> Result<()> {
+        match &mut expr.kind {
+            ExprKind::Variable(var) => {
+                // Resolve the variable's binding ID here
+                if let Some(binding_id) = self.resolve_variable(var) {
+                    var.binding_id = Some(binding_id);
+
+                    Ok(())
+                } else {
+                    Err(anyhow!("Unresolved variable: {}", var.name))
+                }
+            }
+            ExprKind::Set(var, value) => {
+                self.resolve_expr(value)?;
+                if let Some(binding_id) = self.resolve_or_create_variable(var) {
+                    var.binding_id = Some(binding_id);
+
+                    Ok(())
+                } else {
+                    Err(anyhow!("Unresolved variable: {}", var.name))
+                }
+            }
+            ExprKind::BinOp(_, lhs, rhs) => {
+                self.resolve_expr(lhs)?;
+                self.resolve_expr(rhs)
+            }
+            ExprKind::If(cond, block) => {
+                self.scopes.push(Scope::new(ScopeType::Block));
+                self.resolve_expr(cond)?;
+                for expr in block.exprs.iter_mut() {
+                    self.resolve_expr(expr)?;
+                }
+                Ok(())
+            }
+            ExprKind::Group(inner) => self.resolve_expr(inner),
+            ExprKind::Literal(_) => { Ok(()) }
+        }
+    }
+    pub fn resolve_variable(&mut self, var: &Variable) -> Option<BindingId> {
+        for scope in self.scopes.iter().rev() {
+            if let Some(binding_id) = scope.bindings.get(&var.name) {
+                return Some(*binding_id);
+            }
+        }
+        None
+    }
+    pub fn resolve_or_create_variable(&mut self, var: &Variable) -> Option<BindingId> {
+        if let Some(binding_id) = self.resolve_variable(var) {
+            Some(binding_id)
+        } else {
+            // Create a new binding
+            let binding_id = BindingId::new();
+            let mut new_scope = Scope::new(ScopeType::Variable);
+            new_scope.bindings.insert(var.name.clone(), binding_id);
+            self.scopes.push(new_scope);
+            Some(binding_id)
+        }
+    }
+}

@@ -2,10 +2,13 @@ pub mod lexer;
 pub mod parser;
 pub mod span;
 pub mod codegen;
+pub mod analysis;
 
+use std::ops::DerefMut;
 use anyhow::Result;
 use clap::Parser as ClapParser;
 use llvm_sys::core::LLVMDumpModule;
+use crate::analysis::resolution::Resolver;
 use crate::codegen::{start_codegen, CodegenContext};
 use crate::lexer::tokenize;
 use crate::parser::error::ParseError;
@@ -36,9 +39,9 @@ fn main() -> Result<()> {
         }
     }
     let mut did_error = false;
-    let exprs = exprs_result.iter().filter_map(|expr| {
+    let mut exprs = exprs_result.iter().filter_map(|expr| {
         match expr {
-            Ok(expr) => Some(expr),
+            Ok(expr) => Some(expr.clone()),
             Err(e) => {
                 if let Some(error) = e.downcast_ref::<ParseError>() {
                     let mut error = error.clone();
@@ -59,7 +62,10 @@ fn main() -> Result<()> {
     if did_error {
         return Ok(());
     }
-    println!("{:#?}", exprs);
+    let mut resolver = Resolver::new();
+    for expr in exprs.iter_mut() {
+        resolver.resolve_expr(expr)?;
+    }
 
     let mut codegen_context = CodegenContext::new(source_file);
 

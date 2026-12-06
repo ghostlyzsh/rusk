@@ -225,6 +225,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         self.next();
         Ok(Variable {
             name,
+            binding_id: None,
             span: Span::new(first_span.start, last_span.end),
         })
     }
