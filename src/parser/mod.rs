@@ -106,7 +106,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                 _ => {}
             }
         }
-        self.term()
+        self.equality()
     }
     pub fn if_expr(&mut self) -> Result<Expr> {
         let Token { span: if_span, .. } = self.next().unwrap(); // consume 'if'
@@ -248,7 +248,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             }
         } else if self.is_eof() {
             return Err(self.error(EarlyEof, Span::at(self.current_pos), "Unexpected end of input"));
-        }  else {
+        } else {
             return Err(self.error(Confused, Span::at(self.current_pos), "Something went wrong"));
         };
         self.next();
@@ -263,6 +263,47 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             binding_id: None,
             span: Span::new(span_start, last_span.end),
         })
+    }
+    pub fn equality(&mut self) -> Result<Expr> {
+        let mut lhs = self.comparison()?;
+        while let Some(Token { kind, .. }) = self.first() && kind == Eq {
+            let _op = self.next().unwrap();
+            let rhs = self.comparison()?;
+            lhs = Expr {
+                span: Span::new(lhs.span.start, rhs.span.end),
+                kind: ExprKind::BinOp(BinOpKind::Eq, Box::new(lhs), Box::new(rhs)),
+            };
+        }
+
+        Ok(lhs)
+    }
+    pub fn comparison(&mut self) -> Result<Expr> {
+        let mut lhs = self.term()?;
+        while let Some(Token { kind, .. }) = self.first() && (kind == Gt || kind == Lt || kind == GtEq || kind == LtEq) {
+            let op = self.next().unwrap();
+            let rhs = self.term()?;
+            lhs = match op.kind {
+                Gt => Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
+                    kind: ExprKind::BinOp(BinOpKind::Gt, Box::new(lhs), Box::new(rhs)),
+                },
+                Lt => Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
+                    kind: ExprKind::BinOp(BinOpKind::Lt, Box::new(lhs), Box::new(rhs)),
+                },
+                GtEq => Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
+                    kind: ExprKind::BinOp(BinOpKind::GtEq, Box::new(lhs), Box::new(rhs)),
+                },
+                LtEq => Expr {
+                    span: Span::new(lhs.span.start, rhs.span.end),
+                    kind: ExprKind::BinOp(BinOpKind::LtEq, Box::new(lhs), Box::new(rhs)),
+                },
+                _ => unreachable!(),
+            };
+        }
+
+        Ok(lhs)
     }
     pub fn term(&mut self) -> Result<Expr> {
         let mut lhs = self.factor()?;

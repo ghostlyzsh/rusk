@@ -50,6 +50,11 @@ pub enum BinOpKind {
     Sub,
     Mul,
     Div,
+    Gt,
+    Lt,
+    GtEq,
+    LtEq,
+    Eq,
 }
 
 #[derive(Debug, Clone, PartialEq)]

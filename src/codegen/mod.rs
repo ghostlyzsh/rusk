@@ -4,6 +4,7 @@ use llvm_sys::prelude::*;
 use crate::parser::ast::{BinOpKind, Block, Expr, ExprKind, LitKind, Variable};
 use crate::span::SourceFile;
 use anyhow::{anyhow, Result};
+use llvm_sys::LLVMRealPredicate;
 use crate::analysis::BindingId;
 use crate::analysis::ty::Ty;
 
@@ -178,6 +179,11 @@ pub fn bin_op(context: &mut CodegenContext, _expr: &Expr, kind: &BinOpKind, lhs:
         BinOpKind::Sub => LLVMBuildFSub(context.builder, lhs_val, rhs_val, c"".as_ptr()),
         BinOpKind::Mul => LLVMBuildFMul(context.builder, lhs_val, rhs_val, c"".as_ptr()),
         BinOpKind::Div => LLVMBuildFDiv(context.builder, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::Gt => LLVMBuildFCmp(context.builder, LLVMRealPredicate::LLVMRealOGT, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::Lt => LLVMBuildFCmp(context.builder, LLVMRealPredicate::LLVMRealOLT, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::GtEq => LLVMBuildFCmp(context.builder, LLVMRealPredicate::LLVMRealOGE, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::LtEq => LLVMBuildFCmp(context.builder, LLVMRealPredicate::LLVMRealOLE, lhs_val, rhs_val, c"".as_ptr()),
+        BinOpKind::Eq => LLVMBuildFCmp(context.builder, LLVMRealPredicate::LLVMRealOEQ, lhs_val, rhs_val, c"".as_ptr()),
     };
     Ok(result)
 } }
