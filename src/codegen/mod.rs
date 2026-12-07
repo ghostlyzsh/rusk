@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use llvm_sys::core::*;
 use llvm_sys::prelude::*;
-use crate::parser::ast::{BinOpKind, Expr, ExprKind, LitKind, Variable};
+use crate::parser::ast::{BinOpKind, Block, Expr, ExprKind, LitKind, Variable};
 use crate::span::SourceFile;
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use crate::analysis::BindingId;
 use crate::analysis::ty::Ty;
 
@@ -28,6 +28,21 @@ impl CodegenContext {
             module,
             named_values: HashMap::new(),
             types: HashMap::new(),
+        }
+    }
+    pub fn get_type(&mut self, ty: Ty) -> LLVMTypeRef {
+        if let Some(llvm_ty) = self.types.get(&ty) {
+            *llvm_ty
+        } else {
+            let llvm_ty = match ty {
+                Ty::Void => unsafe { LLVMVoidTypeInContext(self.context) },
+                Ty::Number => unsafe { LLVMDoubleTypeInContext(self.context) },
+                Ty::Text => unsafe { LLVMPointerTypeInContext(self.context, 0) }, // does not yet exist
+                Ty::Bool => unsafe { LLVMInt8TypeInContext(self.context) },
+                Ty::Any => unsafe { LLVMPointerTypeInContext(self.context, 0) },
+            };
+            self.types.insert(ty, llvm_ty);
+            llvm_ty
         }
     }
 }
@@ -67,6 +82,9 @@ pub fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LLVMValue
         ExprKind::Literal(lit) => {
             literal(context, expr, lit)
         }
+        ExprKind::If(cond, then, else_expr) => {
+            if_stmt(context, cond, then, else_expr.as_deref())
+        }
         ExprKind::Set(variable, value) => {
             set_expr(context, variable, value)
         }
@@ -78,6 +96,55 @@ pub fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LLVMValue
         }
     }
 }
+
+pub fn if_stmt(context: &mut CodegenContext, cond: &Expr, then: &Block, else_expr: Option<&Expr>) -> Result<LLVMValueRef> { unsafe {
+    let cond_val = match_expr(context, cond)?;
+
+    let function = LLVMGetBasicBlockParent(LLVMGetInsertBlock(context.builder));
+    let then_bb = LLVMAppendBasicBlockInContext(context.context, function, c"then".as_ptr());
+    let else_bb = LLVMCreateBasicBlockInContext(context.context, c"else".as_ptr());
+    let merge_bb = LLVMCreateBasicBlockInContext(context.context, c"ifcont".as_ptr());
+
+    LLVMBuildCondBr(context.builder, cond_val, then_bb, else_bb);
+
+    LLVMPositionBuilderAtEnd(context.builder, then_bb);
+    let then_val = emit_block(context, then)?;
+    LLVMBuildBr(context.builder, merge_bb);
+    let then_bb = LLVMGetInsertBlock(context.builder);
+
+    LLVMAppendExistingBasicBlock(function, else_bb);
+    LLVMPositionBuilderAtEnd(context.builder, else_bb);
+    let else_val = if let Some(else_expr) = else_expr {
+        match &else_expr.kind {
+            ExprKind::Block(else_block) => {
+                emit_block(context, else_block)?
+            }
+            ExprKind::If(cond, then, else_expr) => {
+                if_stmt(context, &cond, &then, else_expr.as_deref())?
+            }
+            _ => {
+                return Err(anyhow!("Found unexpected expression in else branch: {:?}", else_expr.kind));
+            }
+        }
+    } else {
+        LLVMConstNull(context.get_type(Ty::Void))
+    };
+    LLVMBuildBr(context.builder, merge_bb);
+    let else_bb = LLVMGetInsertBlock(context.builder);
+
+    LLVMAppendExistingBasicBlock(function, merge_bb);
+    LLVMPositionBuilderAtEnd(context.builder, merge_bb);
+    let phi_node = LLVMBuildPhi(context.builder, context.get_type(Ty::Void), c"iftmp".as_ptr());
+    LLVMAddIncoming(phi_node, [then_val, else_val].as_mut_ptr(), [then_bb, else_bb].as_mut_ptr(), 2);
+    Ok(phi_node)
+} }
+
+pub fn emit_block(context: &mut CodegenContext, block: &Block) -> Result<LLVMValueRef> { unsafe {
+    for expr in &block.exprs {
+        match_expr(context, &expr)?;
+    }
+    Ok(LLVMConstNull(context.get_type(Ty::Void)))
+} }
 
 pub fn set_expr(context: &mut CodegenContext, variable: &Variable, value: &Expr) -> Result<LLVMValueRef> { unsafe {
     let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));

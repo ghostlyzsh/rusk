@@ -41,7 +41,7 @@ impl<'a> PError<'a> {
         let line = source_file.get_line(line_number);
         let col_number = self.span.start - line_start + 1;
         self.line = line;
-        self.line_number = Some(col_number);
+        self.line_number = Some(line_number + 1);
         self.col_number = Some(col_number);
     }
 }

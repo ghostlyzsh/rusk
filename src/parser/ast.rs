@@ -14,7 +14,8 @@ pub enum ExprKind {
     Literal(LitKind),
 
     Set(Variable, Box<Expr>),
-    If(Box<Expr>, Block),
+    If(Box<Expr>, Block, Option<Box<Expr>>),
+    Block(Block),
 
     BinOp(BinOpKind, Box<Expr>, Box<Expr>),
     Group(Box<Expr>),

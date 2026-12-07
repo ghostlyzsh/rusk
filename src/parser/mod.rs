@@ -28,6 +28,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
 
     fn next(&mut self) -> Option<Token> {
         let token = self.tokenizer.next();
+        println!("{:?}", token);
         if let Some(ref token) = token {
             self.current_pos += token.span.len();
             if token.kind == Whitespace {
@@ -59,6 +60,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     }
 
     pub fn expr_statement(&mut self) -> Result<Expr> {
+        println!("statement");
         if let Some(peek) = self.first() {
             match peek.kind {
                 Ident(ident) => {
@@ -143,9 +145,45 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
 
         self.indentation_stack.pop();
 
+        let mut else_expr = None;
+        if let Some(Token { kind, span }) = self.first() {
+            if let Ident(ident) = kind && ident == "else" {
+                self.next(); // consume 'else'
+                if let Some(Token { kind, .. }) = self.first() && kind == Colon {
+                    self.next(); // consume ':'
+                    if let Some(Token { kind, .. }) = self.first() && kind == Newline {
+                        self.next(); // consume newline
+                    } else {
+                        return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected newline after else"));
+                    }
+                    if let Some(Token { kind, span }) = self.first() {
+                        if let Indent(indent_amount) = kind {
+                            if indent_amount <= *self.indentation_stack.last().unwrap_or(&0) {
+                                return Err(self.error(UnexpectedToken, span, "Expected indentation after else"));
+                            }
+                            self.indentation_stack.push(indent_amount);
+                        } else {
+                            return Err(self.error(UnexpectedToken, span, "Expected indentation after else"));
+                        }
+                    }
+                    let block = self.block()?;
+                    self.indentation_stack.pop();
+
+                    else_expr = Some(Expr {
+                        span: Span::new(span.start, block.span.end),
+                        kind: ExprKind::Block(block),
+                    });
+                } else if let Some(Token { kind, .. }) = self.first() && let Ident(ident) = kind && ident == "if" {
+                    else_expr = Some(self.if_expr()?);
+                } else {
+                    return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Expected 'if' or ':' after 'else'"));
+                }
+            }
+        }
+
         Ok(Expr {
             span: Span::new(if_span.start, block.span.end),
-            kind: ExprKind::If(Box::new(condition), block),
+            kind: ExprKind::If(Box::new(condition), block, else_expr.map(Box::new)),
         })
     }
     pub fn set_expr(&mut self) -> Result<Expr> {
@@ -190,6 +228,8 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                     && indent_amount == *self.indentation_stack.last().unwrap_or(&0) {} else {
                     break;
                 }
+            } else {
+                break;
             }
             self.next();
             let statement = self.expr_statement()?;
@@ -270,6 +310,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         let Some(next) = self.next() else {
             return Err(self.error(EarlyEof, Span::at(self.current_pos), "Unexpected end of input"));
         };
+        println!("Parsing token: {:?}", next);
         match next.kind {
             Number(n) => {
                 Ok(Expr {

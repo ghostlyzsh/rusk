@@ -67,12 +67,24 @@ impl Resolver {
                 self.resolve_expr(lhs)?;
                 self.resolve_expr(rhs)
             }
-            ExprKind::If(cond, block) => {
+            ExprKind::If(cond, block, else_block) => {
                 self.scopes.push(Scope::new(ScopeType::Block));
                 self.resolve_expr(cond)?;
                 for expr in block.exprs.iter_mut() {
                     self.resolve_expr(expr)?;
                 }
+                if let Some(else_expr) = else_block {
+                    self.resolve_expr(else_expr)?;
+                }
+                self.scopes.pop();
+                Ok(())
+            }
+            ExprKind::Block(block) => {
+                self.scopes.push(Scope::new(ScopeType::Block));
+                for expr in block.exprs.iter_mut() {
+                    self.resolve_expr(expr)?;
+                }
+                self.scopes.pop();
                 Ok(())
             }
             ExprKind::Group(inner) => self.resolve_expr(inner),
