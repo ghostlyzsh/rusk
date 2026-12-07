@@ -1,0 +1,92 @@
+use std::ops::{Deref, DerefMut};
+use crate::analysis::BindingId;
+use crate::analysis::ty::Ty;
+use crate::parser::ast;
+use crate::span::Span;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Expr {
+    pub kind: ExprKind,
+    pub ty: Ty,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExprKind {
+    Variable(Variable),
+    Literal(LitKind),
+
+    Set(Variable, Box<Expr>),
+    If(Box<Expr>, Block, Option<Box<Expr>>),
+    Block(Block),
+
+    BinOp(BinOpKind, Box<Expr>, Box<Expr>),
+    Group(Box<Expr>),
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block {
+    pub exprs: Vec<Expr>,
+    pub span: Span,
+}
+impl Deref for Block {
+    type Target = Vec<Expr>;
+    fn deref(&self) -> &Self::Target {
+        &self.exprs
+    }
+}
+impl DerefMut for Block {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.exprs
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LitKind {
+    Number(f64),
+    Text(String),
+    Bool(bool),
+}
+impl From<ast::LitKind> for LitKind {
+    fn from(lit: ast::LitKind) -> Self {
+        match lit {
+            ast::LitKind::Number(n) => LitKind::Number(n),
+            ast::LitKind::Text(s) => LitKind::Text(s),
+            ast::LitKind::Bool(b) => LitKind::Bool(b),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BinOpKind {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Gt,
+    Lt,
+    GtEq,
+    LtEq,
+    Eq,
+}
+impl From<ast::BinOpKind> for BinOpKind {
+    fn from(op: ast::BinOpKind) -> Self {
+        match op {
+            ast::BinOpKind::Add => BinOpKind::Add,
+            ast::BinOpKind::Sub => BinOpKind::Sub,
+            ast::BinOpKind::Mul => BinOpKind::Mul,
+            ast::BinOpKind::Div => BinOpKind::Div,
+            ast::BinOpKind::Gt => BinOpKind::Gt,
+            ast::BinOpKind::Lt => BinOpKind::Lt,
+            ast::BinOpKind::GtEq => BinOpKind::GtEq,
+            ast::BinOpKind::LtEq => BinOpKind::LtEq,
+            ast::BinOpKind::Eq => BinOpKind::Eq,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variable {
+    pub name: String,
+    pub binding_id: BindingId,
+    pub span: Span,
+}

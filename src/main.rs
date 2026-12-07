@@ -74,11 +74,29 @@ fn main() -> Result<()> {
     if did_error {
         return Ok(());
     }
+    let mut type_checker = analysis::type_check::TypeChecker {};
+    let typed_exprs = exprs.iter_mut().filter_map(|expr| {
+        match type_checker.check_expr(expr) {
+            Ok(expr) => Some(expr),
+            Err(e) => {
+                if let Some(error) = e.downcast_ref::<PError>() {
+                    let mut error = error.clone();
+                    error.fill_in_data(&source_file);
+                    eprintln!("{}", error);
+                } else {
+                    eprintln!("{}", e);
+                }
+                did_error = true;
+                None
+            }
+        }
+    }).collect::<Vec<_>>();
+    println!("Finished type checking");
 
     let mut codegen_context = CodegenContext::new(source_file);
 
     unsafe {
-        start_codegen(&mut codegen_context, exprs.clone())?;
+        start_codegen(&mut codegen_context, typed_exprs.clone())?;
         LLVMDumpModule(codegen_context.module);
     }
 

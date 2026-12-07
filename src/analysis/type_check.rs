@@ -1,0 +1,104 @@
+use crate::analysis::ty::Ty;
+use crate::analysis::typed_ast;
+use crate::analysis::typed_ast::Variable;
+use crate::parser::ast;
+use anyhow::Result;
+
+pub struct TypeChecker {
+
+}
+impl TypeChecker {
+    pub fn check_expr(&mut self, expr: &ast::Expr) -> Result<typed_ast::Expr> {
+        match &expr.kind {
+            ast::ExprKind::Variable(var) => {
+                self.check_variable(expr, var)
+            }
+            ast::ExprKind::Literal(lit) => {
+                self.check_literal(expr, lit)
+            }
+            ast::ExprKind::Block(block) => {
+                self.check_block(block).map(|typed_block| typed_ast::Expr {
+                    kind: typed_ast::ExprKind::Block(typed_block),
+                    ty: Ty::Void,
+                    span: expr.span,
+                })
+            }
+            ast::ExprKind::Group(inner) => {
+                self.check_expr(inner)
+            }
+            ast::ExprKind::If(cond, then, else_expr) => {
+                self.check_if_stmt(expr, cond, then, else_expr.as_deref())
+            }
+            ast::ExprKind::Set(var, value) => {
+                let typed_value = Box::new(self.check_expr(value)?);
+                Ok(typed_ast::Expr {
+                    kind: typed_ast::ExprKind::Set(Variable {
+                        name: var.name.clone(),
+                        binding_id: var.binding_id.expect("Name resolution failed to provide binding id."),
+                        span: var.span,
+                    }, typed_value),
+                    ty: Ty::Void,
+                    span: expr.span,
+                })
+            }
+            ast::ExprKind::BinOp(op, lhs, rhs) => {
+                self.check_bin_op(expr, op, lhs, rhs)
+            }
+        }
+    }
+    pub fn check_if_stmt(&mut self, expr: &ast::Expr, cond: &ast::Expr, then: &ast::Block, else_expr: Option<&ast::Expr>) -> Result<typed_ast::Expr> {
+        let typed_cond = Box::new(self.check_expr(cond)?);
+        let typed_then = self.check_block(then)?;
+        let typed_else = match else_expr {
+            Some(else_expr) => Some(Box::new(self.check_expr(else_expr)?)),
+            None => None,
+        };
+        Ok(typed_ast::Expr {
+            kind: typed_ast::ExprKind::If(typed_cond, typed_then, typed_else),
+            ty: Ty::Void,
+            span: expr.span,
+        })
+    }
+    pub fn check_block(&mut self, block: &ast::Block) -> Result<typed_ast::Block> {
+        let mut typed_exprs = Vec::new();
+        for expr in &block.exprs {
+            typed_exprs.push(self.check_expr(expr)?);
+        }
+        Ok(typed_ast::Block {
+            exprs: typed_exprs,
+            span: block.span,
+        })
+    }
+    pub fn check_bin_op(&mut self, expr: &ast::Expr, op: &ast::BinOpKind, lhs: &ast::Expr, rhs: &ast::Expr) -> Result<typed_ast::Expr> {
+        let typed_lhs = Box::new(self.check_expr(lhs)?);
+        let typed_rhs = Box::new(self.check_expr(rhs)?);
+        Ok(typed_ast::Expr {
+            kind: typed_ast::ExprKind::BinOp((*op).into(), typed_lhs, typed_rhs),
+            ty: Ty::Any,
+            span: expr.span,
+        })
+    }
+    pub fn check_variable(&mut self, expr: &ast::Expr, variable: &ast::Variable) -> Result<typed_ast::Expr> {
+        Ok(typed_ast::Expr {
+            kind: typed_ast::ExprKind::Variable(Variable {
+                name: variable.name.clone(),
+                binding_id: variable.binding_id.expect("Name resolution failed to provide binding id."),
+                span: variable.span,
+            }),
+            ty: Ty::Any,
+            span: expr.span,
+        })
+    }
+    pub fn check_literal(&mut self, expr: &ast::Expr, literal: &ast::LitKind) -> Result<typed_ast::Expr> {
+        let ty = match literal {
+            ast::LitKind::Number(_) => Ty::Number,
+            ast::LitKind::Text(_) => Ty::Text,
+            ast::LitKind::Bool(_) => Ty::Bool,
+        };
+        Ok(typed_ast::Expr {
+            kind: typed_ast::ExprKind::Literal(literal.clone().into()),
+            ty,
+            span: expr.span,
+        })
+    }
+}

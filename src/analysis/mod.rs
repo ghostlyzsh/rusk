@@ -2,6 +2,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub mod ty;
 pub mod resolution;
+pub mod type_check;
+pub mod typed_ast;
 
 static ID_COUNTER: AtomicUsize = AtomicUsize::new(0);
 pub fn next_binding_id() -> BindingId {
