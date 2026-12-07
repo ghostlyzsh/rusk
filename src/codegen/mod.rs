@@ -153,7 +153,11 @@ pub fn emit_block(context: &mut CodegenContext, block: &Block) -> Result<LLVMVal
 pub fn set_expr(context: &mut CodegenContext, variable: &Variable, value: &Expr) -> Result<LLVMValueRef> { unsafe {
     let any_type = context.types.entry(Ty::Any).or_insert(LLVMPointerTypeInContext(context.context, 0));
     let binding_id = variable.binding_id.expect("Name resolution failed to provide binding id.");
-    let alloca = LLVMBuildAlloca(context.builder, *any_type, variable.name.as_ptr() as *const i8);
+    let alloca = if let Some(alloca) = context.named_values.get(&binding_id).map(|(_, alloca)| *alloca) {
+        alloca
+    } else {
+        LLVMBuildAlloca(context.builder, *any_type, variable.name.as_ptr() as *const i8)
+    };
     let value = match_expr(context, value)?;
     LLVMBuildStore(context.builder, value, alloca);
     // binding_id.unwrap() is safe here because the resolver is guaranteed to have worked
