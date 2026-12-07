@@ -91,6 +91,9 @@ pub fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<LLVMValue
         ExprKind::Variable(variable) => {
             emit_variable(context, variable)
         }
+        ExprKind::Group(inner) => {
+            match_expr(context, inner)
+        }
         _ => {
             Err(anyhow::anyhow!("Unimplemented expression"))
         }

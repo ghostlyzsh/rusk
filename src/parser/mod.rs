@@ -28,7 +28,6 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
 
     fn next(&mut self) -> Option<Token> {
         let token = self.tokenizer.next();
-        println!("{:?}", token);
         if let Some(ref token) = token {
             self.current_pos += token.span.len();
             if token.kind == Whitespace {
@@ -60,7 +59,6 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     }
 
     pub fn expr_statement(&mut self) -> Result<Expr> {
-        println!("statement");
         if let Some(peek) = self.first() {
             match peek.kind {
                 Ident(ident) => {
@@ -310,7 +308,6 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         let Some(next) = self.next() else {
             return Err(self.error(EarlyEof, Span::at(self.current_pos), "Unexpected end of input"));
         };
-        println!("Parsing token: {:?}", next);
         match next.kind {
             Number(n) => {
                 Ok(Expr {
