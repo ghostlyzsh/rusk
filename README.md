@@ -1,5 +1,5 @@
-# RuSk
-This is the official repository of the RuSk programming language,
-a language based off of [Skript](https://github.com/skriptlang/skript).
-RuSk aims to improve the syntax of Skript, by making it more similar to other programming languages.
-It also aims to have clearer errors than those of Skript's.
+# Skarn
+This is the official repository of the Skarn programming language,
+a language that aims to be as close to [Skript](https://github.com/skriptlang/skript) as possible, except
+it's compiled to native instead. Skarn is an ahead-of-time compiled,
+gradually typed language.
