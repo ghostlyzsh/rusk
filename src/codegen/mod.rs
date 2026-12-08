@@ -38,7 +38,7 @@ impl CodegenContext {
             let llvm_ty = match ty {
                 Ty::Void => unsafe { LLVMVoidTypeInContext(self.context) },
                 Ty::Number => unsafe { LLVMDoubleTypeInContext(self.context) },
-                Ty::Text => unsafe { LLVMPointerTypeInContext(self.context, 0) }, // does not yet exist
+                Ty::Text => unsafe { LLVMPointerTypeInContext(self.context, 0) },
                 Ty::Bool => unsafe { LLVMInt8TypeInContext(self.context) },
                 Ty::Any => unsafe { LLVMPointerTypeInContext(self.context, 0) },
             };
@@ -198,6 +198,13 @@ pub fn literal(context: &CodegenContext, _expr: &Expr, lit_kind: &LitKind) -> Re
         }
         LitKind::Bool(value) => {
             Ok(LLVMConstInt(LLVMInt8TypeInContext(context.context), if *value { 1 } else { 0 }, LLVMBool::from(false)))
+        }
+        LitKind::Text(text ) => {
+            let c_string = std::ffi::CString::new(text.as_str()).map_err(|e| anyhow!("Failed to create CString: {}", e))?;
+            let global_var = LLVMAddGlobal(context.module, LLVMPointerTypeInContext(context.context, 0), c".str".as_ptr());
+            LLVMSetInitializer(global_var, LLVMConstStringInContext2(context.context, c_string.as_ptr(), text.len(), LLVMBool::from(false)));
+            LLVMSetGlobalConstant(global_var, LLVMBool::from(true));
+            Ok(global_var)
         }
         _ => {
             Err(anyhow::anyhow!("Unimplemented literal"))
