@@ -3,6 +3,7 @@ use crate::analysis::typed_ast;
 use crate::analysis::typed_ast::Variable;
 use crate::parser::ast;
 use anyhow::Result;
+use crate::span::error::{ErrorKind, PError};
 
 pub struct TypeChecker {
 
@@ -70,11 +71,30 @@ impl TypeChecker {
         })
     }
     pub fn check_bin_op(&mut self, expr: &ast::Expr, op: &ast::BinOpKind, lhs: &ast::Expr, rhs: &ast::Expr) -> Result<typed_ast::Expr> {
-        let typed_lhs = Box::new(self.check_expr(lhs)?);
-        let typed_rhs = Box::new(self.check_expr(rhs)?);
+        let typed_lhs = self.check_expr(lhs)?;
+        let typed_rhs = self.check_expr(rhs)?;
+        let ty = if typed_lhs.ty != Ty::Any && typed_rhs.ty != Ty::Any && typed_lhs.ty == typed_rhs.ty {
+            match *op {
+                ast::BinOpKind::Add | ast::BinOpKind::Sub | ast::BinOpKind::Mul | ast::BinOpKind::Div => {
+                    if typed_lhs.ty == Ty::Number {
+                        Ty::Number
+                    } else {
+                        return Err(PError::new(ErrorKind::TypeMismatch, expr.span, format!("Cannot {} {:?}", typed_ast::BinOpKind::from(*op).to_string(), typed_lhs.ty)).into());
+                    }
+                }
+                ast::BinOpKind::Gt | ast::BinOpKind::Lt | ast::BinOpKind::GtEq | ast::BinOpKind::LtEq | ast::BinOpKind::Eq => {
+                    Ty::Bool
+                }
+            }
+        } else if typed_lhs.ty == Ty::Any || typed_rhs.ty == Ty::Any {
+            Ty::Any
+        } else {
+            // now we've eliminated the case where neither are Any, or either are Any, so they must be different types
+            return Err(PError::new(ErrorKind::TypeMismatch, expr.span, format!("Types do not match: {:?} and {:?}", typed_lhs.ty, typed_rhs.ty)).into());
+        };
         Ok(typed_ast::Expr {
-            kind: typed_ast::ExprKind::BinOp((*op).into(), typed_lhs, typed_rhs),
-            ty: Ty::Any,
+            kind: typed_ast::ExprKind::BinOp((*op).into(), Box::new(typed_lhs), Box::new(typed_rhs)),
+            ty,
             span: expr.span,
         })
     }

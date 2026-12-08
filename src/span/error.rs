@@ -78,5 +78,7 @@ pub enum ErrorKind {
     UnclosedString,
     IndentationError,
 
+    // analysis error
     UnresolvedVariable,
+    TypeMismatch,
 }

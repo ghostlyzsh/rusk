@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::ops::{Deref, DerefMut};
 use crate::analysis::BindingId;
 use crate::analysis::ty::Ty;
@@ -81,6 +82,22 @@ impl From<ast::BinOpKind> for BinOpKind {
             ast::BinOpKind::LtEq => BinOpKind::LtEq,
             ast::BinOpKind::Eq => BinOpKind::Eq,
         }
+    }
+}
+impl Display for BinOpKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let op_str = match self {
+            BinOpKind::Add => "add",
+            BinOpKind::Sub => "subtract",
+            BinOpKind::Mul => "multiply",
+            BinOpKind::Div => "divide",
+            BinOpKind::Gt => "greater than",
+            BinOpKind::Lt => "less than",
+            BinOpKind::GtEq => "greater than or equal to",
+            BinOpKind::LtEq => "less than or equal to",
+            BinOpKind::Eq => "equal to",
+        };
+        write!(f, "{}", op_str)
     }
 }
 

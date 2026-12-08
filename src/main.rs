@@ -91,6 +91,9 @@ fn main() -> Result<()> {
             }
         }
     }).collect::<Vec<_>>();
+    if did_error {
+        return Ok(());
+    }
     println!("Finished type checking");
 
     let mut codegen_context = CodegenContext::new(source_file);
