@@ -6,7 +6,9 @@ pub mod analysis;
 
 use anyhow::Result;
 use clap::Parser as ClapParser;
-use llvm_sys::core::LLVMDumpModule;
+use llvm_sys::analysis::LLVMVerifyModule;
+use llvm_sys::core::{LLVMCreatePassManager, LLVMDisposeMessage, LLVMDumpModule};
+use llvm_sys::target_machine::LLVMTargetMachineEmitToFile;
 use crate::analysis::resolution::Resolver;
 use crate::codegen::{start_codegen, CodegenContext};
 use crate::lexer::tokenize;
@@ -100,7 +102,27 @@ fn main() -> Result<()> {
 
     unsafe {
         start_codegen(&mut codegen_context, typed_exprs.clone())?;
+
         LLVMDumpModule(codegen_context.module);
+        let mut error = std::ptr::null_mut();
+        if LLVMVerifyModule(
+            codegen_context.module,
+            llvm_sys::analysis::LLVMVerifierFailureAction::LLVMPrintMessageAction,
+            &mut error,
+        ) != 0 {
+            eprintln!("LLVM module verification failed: {:?}", error);
+            std::process::exit(1);
+        }
+
+        let output_path = c"target/debug/output.o";
+        LLVMTargetMachineEmitToFile(
+            codegen_context.target_machine,
+            codegen_context.module,
+            output_path.as_ptr(),
+            llvm_sys::target_machine::LLVMCodeGenFileType::LLVMObjectFile,
+            &mut error,
+        );
+        LLVMDisposeMessage(error);
     }
 
 

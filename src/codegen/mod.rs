@@ -6,6 +6,9 @@ use crate::span::SourceFile;
 use anyhow::{anyhow, Result};
 use llvm_sys::bit_reader::LLVMParseBitcodeInContext2;
 use llvm_sys::{LLVMIntPredicate, LLVMMemoryBuffer, LLVMRealPredicate, LLVMTypeKind};
+use llvm_sys::linker::LLVMLinkModules2;
+use llvm_sys::target::{LLVMCopyStringRepOfTargetData, LLVM_InitializeAllAsmParsers, LLVM_InitializeAllAsmPrinters, LLVM_InitializeAllTargetInfos, LLVM_InitializeAllTargetMCs, LLVM_InitializeAllTargets};
+use llvm_sys::target_machine::{LLVMCodeGenOptLevel, LLVMCodeModel, LLVMCreateTargetDataLayout, LLVMCreateTargetMachine, LLVMDisposeTargetMachine, LLVMGetDefaultTargetTriple, LLVMGetTargetFromTriple, LLVMRelocMode, LLVMTargetMachineRef};
 use crate::analysis::BindingId;
 use crate::analysis::ty::Ty;
 use crate::analysis::typed_ast::{BinOpKind, Block, Expr, ExprKind, LitKind, Variable};
@@ -89,6 +92,8 @@ pub struct CodegenContext {
     pub builder: LLVMBuilderRef,
     pub module: LLVMModuleRef,
     pub runtime_module: LLVMModuleRef,
+    pub target_machine: LLVMTargetMachineRef,
+
     pub type_id_type: LLVMTypeRef,
     pub value_type: LLVMTypeRef,
     pub named_values: HashMap<BindingId, (String, AnyValue)>,
@@ -102,6 +107,31 @@ impl CodegenContext {
         let module = unsafe { LLVMModuleCreateWithNameInContext(c"rusk".as_ptr(), context) };
         let type_id_type = unsafe { LLVMInt64TypeInContext(context) };
         let value_type = unsafe { LLVMInt64TypeInContext(context) };
+
+        let target_triple = unsafe { LLVMGetDefaultTargetTriple() };
+        unsafe {
+            LLVM_InitializeAllTargetInfos();
+            LLVM_InitializeAllTargets();
+            LLVM_InitializeAllTargetMCs();
+            LLVM_InitializeAllAsmParsers();
+            LLVM_InitializeAllAsmPrinters();
+        }
+        let mut target = std::ptr::null_mut();
+        let target_machine = unsafe {
+            let mut error = std::ptr::null_mut();
+            if LLVMGetTargetFromTriple(target_triple, &mut target, &mut error) == 1 {
+                eprintln!("Couldn't get target from triple: {:?}", error);
+                std::process::exit(1);
+            }
+            let target_machine = LLVMCreateTargetMachine(target, target_triple, c"generic".as_ptr(), c"".as_ptr(),
+                LLVMCodeGenOptLevel::LLVMCodeGenLevelNone, LLVMRelocMode::LLVMRelocPIC, LLVMCodeModel::LLVMCodeModelDefault);
+            LLVMDisposeMessage(error);
+            target_machine
+        };
+        unsafe {
+            LLVMSetTarget(module, target_triple);
+            LLVMSetDataLayout(module, LLVMCopyStringRepOfTargetData(LLVMCreateTargetDataLayout(target_machine)));
+        }
 
         let (bitcode_buffer, message) = unsafe {
             let mut buffer = LLVMMemoryBufferRef::default();
@@ -118,12 +148,16 @@ impl CodegenContext {
             LLVMParseBitcodeInContext2(context, bitcode_buffer, &mut module);
             module
         };
+        unsafe {
+            LLVMLinkModules2(module, runtime_module);
+        }
         Self {
             source_file,
             context,
             builder,
             module,
             runtime_module,
+            target_machine,
             type_id_type,
             value_type,
             named_values: HashMap::new(),
@@ -176,8 +210,8 @@ impl Drop for CodegenContext {
         unsafe {
             LLVMDisposeBuilder(self.builder);
             LLVMDisposeModule(self.module);
-            LLVMDisposeModule(self.runtime_module);
             LLVMContextDispose(self.context);
+            LLVMDisposeTargetMachine(self.target_machine);
         }
     }
 }
@@ -204,7 +238,6 @@ pub fn start_codegen(context: &mut CodegenContext, exprs: Vec<Expr>) -> Result<L
         match_expr(context, &expr)?;
     }
 
-    LLVMPositionBuilderAtEnd(context.builder, bb);
     LLVMBuildRetVoid(context.builder);
 
     Ok(main)
@@ -248,7 +281,7 @@ pub fn if_stmt(context: &mut CodegenContext, cond: &Expr, then: &Block, else_exp
     let type_check = LLVMBuildICmp(context.builder, LLVMIntPredicate::LLVMIntNE, cond_val.type_id, LLVMConstInt(context.type_id_type, 3, 0), c"ifcond".as_ptr());
     LLVMBuildCondBr(context.builder, type_check, type_error_bb, condition_bb);
     LLVMPositionBuilderAtEnd(context.builder, type_error_bb);
-    let type_check_func = LLVMGetNamedFunction(context.runtime_module, c"expected_bool".as_ptr());
+    let type_check_func = LLVMGetNamedFunction(context.module, c"expected_bool".as_ptr());
     let type_check_func_type = LLVMGlobalGetValueType(type_check_func);
     LLVMBuildCall2(context.builder, type_check_func_type, type_check_func, [cond_val.type_id].as_mut_ptr(), 1, c"".as_ptr());
     LLVMBuildUnreachable(context.builder);
@@ -256,7 +289,9 @@ pub fn if_stmt(context: &mut CodegenContext, cond: &Expr, then: &Block, else_exp
     LLVMAppendExistingBasicBlock(function, condition_bb);
     LLVMPositionBuilderAtEnd(context.builder, condition_bb);
 
-    LLVMBuildCondBr(context.builder, cond_val.value, then_bb, else_bb);
+    let casted_cond = LLVMBuildCast(context.builder, LLVMGetCastOpcode(cond_val.value, 0, LLVMInt1TypeInContext(context.context), 0),
+                  cond_val.value, LLVMInt1TypeInContext(context.context), c"ifcond".as_ptr());
+    LLVMBuildCondBr(context.builder, casted_cond, then_bb, else_bb);
 
     LLVMAppendExistingBasicBlock(function, then_bb);
     LLVMPositionBuilderAtEnd(context.builder, then_bb);
@@ -286,11 +321,11 @@ pub fn if_stmt(context: &mut CodegenContext, cond: &Expr, then: &Block, else_exp
 
     LLVMAppendExistingBasicBlock(function, merge_bb);
     LLVMPositionBuilderAtEnd(context.builder, merge_bb);
-    let type_phi_node = LLVMBuildPhi(context.builder, context.get_type(Ty::Void), c"iftmp.type".as_ptr());
-    let value_phi_node = LLVMBuildPhi(context.builder, context.get_type(Ty::Void), c"iftmp.value".as_ptr());
+    let type_phi_node = LLVMBuildPhi(context.builder, context.type_id_type, c"iftmp.type".as_ptr());
+    //let value_phi_node = LLVMBuildPhi(context.builder, context.get_type(Ty::Void), c"".as_ptr());
     LLVMAddIncoming(type_phi_node, [then_val.type_id, else_val.type_id].as_mut_ptr(), [then_bb, else_bb].as_mut_ptr(), 2);
-    LLVMAddIncoming(value_phi_node, [then_val.value, else_val.value].as_mut_ptr(), [then_bb, else_bb].as_mut_ptr(), 2);
-    Ok(AnyValue { type_id: type_phi_node, value: value_phi_node })
+    //LLVMAddIncoming(value_phi_node, [then_val.value, else_val.value].as_mut_ptr(), [then_bb, else_bb].as_mut_ptr(), 2);
+    Ok(AnyValue { type_id: type_phi_node, value: LLVMConstNull(context.get_type(Ty::Void)) })
 } }
 
 pub fn emit_block(context: &mut CodegenContext, block: &Block) -> Result<AnyValue> {
