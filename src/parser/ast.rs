@@ -3,6 +3,18 @@ use crate::analysis::BindingId;
 use crate::span::Span;
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Effect {
+    pub name: String,
+    pub args: Vec<EffectArg>,
+    pub span: Span,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectArg {
+    pub name: String,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Expr {
     pub kind: ExprKind,
     pub span: Span,
@@ -13,6 +25,7 @@ pub enum ExprKind {
     Variable(Variable),
     Literal(LitKind),
 
+    Effect(String, Vec<EffectArg>, Block),
     Set(Variable, Box<Expr>),
     If(Box<Expr>, Block, Option<Box<Expr>>),
     Block(Block),

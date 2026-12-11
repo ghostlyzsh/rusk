@@ -17,6 +17,7 @@ pub enum ExprKind {
     Variable(Variable),
     Literal(LitKind),
 
+    Effect(String, Vec<ast::EffectArg>, Block),
     Set(Variable, Box<Expr>),
     If(Box<Expr>, Block, Option<Box<Expr>>),
     Block(Block),

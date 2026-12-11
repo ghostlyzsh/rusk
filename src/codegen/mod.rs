@@ -12,6 +12,7 @@ use llvm_sys::target_machine::{LLVMCodeGenOptLevel, LLVMCodeModel, LLVMCreateTar
 use crate::analysis::BindingId;
 use crate::analysis::ty::Ty;
 use crate::analysis::typed_ast::{BinOpKind, Block, Expr, ExprKind, LitKind, Variable};
+use crate::parser::ast::EffectArg;
 
 /// AnyValue is essentially a tagged union.
 /// Type ids: 0: Void, 1: Number, 2: Text, 3: Bool
@@ -262,11 +263,32 @@ pub fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<AnyValue>
         ExprKind::Group(inner) => {
             match_expr(context, inner)
         }
+        ExprKind::Effect(name, args, block) => {
+            effect_decl(context, name, args, block)?;
+            Ok(AnyValue::new_void(context))
+        }
         _ => {
             Err(anyhow::anyhow!("Unimplemented expression"))
         }
     }
 }
+
+pub fn effect_decl(context: &mut CodegenContext, name: &String, args: &Vec<EffectArg>, block: &Block) -> Result<()> { unsafe {
+    // For now, just emit the block of the effect
+    let orig_bb = LLVMGetInsertBlock(context.builder);
+
+    let mut param_types = args.iter().map(|_| context.get_type(Ty::Any)).collect::<Vec<_>>();
+    let function_type = LLVMFunctionType(LLVMVoidTypeInContext(context.context),
+                                         param_types.as_mut_ptr(), param_types.len() as u32, LLVMBool::from(false));
+    let function = LLVMAddFunction(context.module, (name.clone() + "\0").as_ptr() as *const i8,
+        function_type);
+    
+    let bb = LLVMAppendBasicBlockInContext(context.context, function, c"entry".as_ptr());
+    LLVMPositionBuilderAtEnd(context.builder, bb);
+    emit_block(context, block)?;
+    LLVMPositionBuilderAtEnd(context.builder, orig_bb);
+    Ok(())
+} }
 
 pub fn if_stmt(context: &mut CodegenContext, cond: &Expr, then: &Block, else_expr: Option<&Expr>) -> Result<AnyValue> { unsafe {
     let cond_val = match_expr(context, cond)?;

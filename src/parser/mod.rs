@@ -1,12 +1,13 @@
 use crate::lexer::{Token, TokenKind};
 use crate::lexer::TokenKind::*;
-use crate::parser::ast::{BinOpKind, Block, Expr, ExprKind, LitKind, Variable};
+use crate::parser::ast::{BinOpKind, Block, Effect, Expr, ExprKind, LitKind, Variable};
 use anyhow::{Error, Result};
 use crate::span::error::{ErrorKind, PError};
 use crate::span::error::ErrorKind::*;
 use crate::span::{SourceFile, Span};
 
 pub mod ast;
+pub mod effect;
 
 pub struct Parser<T: Iterator<Item = Token>> {
     tokenizer: T,
@@ -14,6 +15,7 @@ pub struct Parser<T: Iterator<Item = Token>> {
     line: usize,
     source_file: SourceFile,
     indentation_stack: Vec<usize>,
+    effects: Option<Vec<Effect>>,
 }
 impl<T: Iterator<Item = Token> + Clone> Parser<T> {
     pub fn new(tokenizer: T, source_file: SourceFile) -> Self {
@@ -23,7 +25,12 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             line: 0,
             source_file,
             indentation_stack: Vec::new(),
+            effects: None,
         }
+    }
+    pub fn with_effects(mut self, effects: Vec<Effect>) -> Self {
+        self.effects = Some(effects);
+        self
     }
 
     fn next(&mut self) -> Option<Token> {
@@ -64,6 +71,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                 Ident(ident) => {
                     match ident.as_str() {
                         "if" => return self.if_expr(),
+                        "effect" => return self.effect(),
                         _ => {}
                     }
                 }
@@ -107,6 +115,40 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
             }
         }
         self.equality()
+    }
+    pub fn effect(&mut self) -> Result<Expr> {
+        // because top level effects are processed before this, we know the top level syntax is correct
+        let Token { span: start_span, .. } = self.next().unwrap(); // consume 'effect'
+        let ident = if let Some(Token { kind: Ident(ident), .. }) = self.next() {
+            ident
+        } else {
+            return Err(self.error(ErrorKind::UnexpectedToken, Span::at(self.current_pos), "Expected effect name"));
+        };
+        if let Some(effects) = self.effects.clone() {
+            let Some(effect) = effects.iter().find(|effect| effect.name == ident) else {
+                return Err(self.error(Confused, Span::at(self.current_pos), "Something went wrong: Effect not found"));
+            };
+
+            self.eat_until(Newline);
+            if let Some(Token { kind, span }) = self.first() {
+                if let Indent(indent_amount) = kind {
+                    if indent_amount <= *self.indentation_stack.last().unwrap_or(&0) {
+                        return Err(self.error(UnexpectedToken, span, "Expected indentation after effect declaration"));
+                    }
+                    self.indentation_stack.push(indent_amount);
+                } else {
+                    return Err(self.error(UnexpectedToken, span, "Expected indentation after effect declaration"));
+                }
+            }
+            let block = self.block()?;
+            self.indentation_stack.pop();
+            Ok(Expr {
+                span: Span::new(start_span.start, block.span.end),
+                kind: ExprKind::Effect(effect.name.clone(), effect.args.clone(), block),
+            })
+        } else {
+            Err(self.error(Confused, Span::at(self.current_pos), "Something went wrong: Parser not given effects"))
+        }
     }
     pub fn if_expr(&mut self) -> Result<Expr> {
         let Token { span: if_span, .. } = self.next().unwrap(); // consume 'if'

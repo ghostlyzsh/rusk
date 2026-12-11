@@ -17,6 +17,14 @@ impl TypeChecker {
             ast::ExprKind::Literal(lit) => {
                 self.check_literal(expr, lit)
             }
+            ast::ExprKind::Effect(name, args, block) => {
+                let typed_block = self.check_block(block)?;
+                Ok(typed_ast::Expr {
+                    kind: typed_ast::ExprKind::Effect(name.clone(), args.clone(), typed_block),
+                    ty: Ty::Void,
+                    span: expr.span,
+                })
+            }
             ast::ExprKind::Block(block) => {
                 self.check_block(block).map(|typed_block| typed_ast::Expr {
                     kind: typed_ast::ExprKind::Block(typed_block),

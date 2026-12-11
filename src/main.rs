@@ -28,9 +28,40 @@ fn main() -> Result<()> {
 
     // let tokens = tokenize(&contents, 0).collect::<Vec<_>>();
     // println!("{:?}", tokens);
+    let mut did_error = false;
 
     let source_file = SourceFile::new(contents.clone());
-    let mut parser = Parser::new(tokenize(&contents, 0), source_file.clone());
+    let mut effect_parser = Parser::new(tokenize(&contents, 0), source_file.clone());
+
+    let mut effects_result = Vec::new();
+    loop {
+        effects_result.push(effect_parser.find_effect());
+        if effect_parser.is_eof() {
+            break;
+        }
+    }
+    let mut effects = effects_result.iter().filter_map(|expr| {
+        match expr {
+            Ok(expr) => expr.clone(),
+            Err(e) => {
+                if let Some(error) = e.downcast_ref::<PError>() {
+                    let mut error = error.clone();
+                    error.fill_in_data(&source_file);
+                    eprintln!("{}", error);
+                } else {
+                    eprintln!("{}", e);
+                }
+                did_error = true;
+                None
+            }
+        }
+    }).collect::<Vec<_>>();
+    if did_error {
+        return Ok(());
+    }
+    println!("{:#?}", effects);
+
+    let mut parser = Parser::new(tokenize(&contents, 0), source_file.clone()).with_effects(effects);
     let mut exprs_result = Vec::new();
     loop {
         let expr = parser.expr_statement();
@@ -39,7 +70,6 @@ fn main() -> Result<()> {
             break;
         }
     }
-    let mut did_error = false;
     let mut exprs = exprs_result.iter().filter_map(|expr| {
         match expr {
             Ok(expr) => Some(expr.clone()),

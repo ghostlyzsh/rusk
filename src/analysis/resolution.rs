@@ -89,6 +89,14 @@ impl Resolver {
             }
             ExprKind::Group(inner) => self.resolve_expr(inner),
             ExprKind::Literal(_) => { Ok(()) }
+            ExprKind::Effect(_, args, block) => {
+                self.scopes.push(Scope::new(ScopeType::Block));
+                for expr in block.exprs.iter_mut() {
+                    self.resolve_expr(expr)?;
+                }
+                self.scopes.pop();
+                Ok(())
+            }
         }
     }
     pub fn resolve_variable(&mut self, var: &Variable) -> Option<BindingId> {
