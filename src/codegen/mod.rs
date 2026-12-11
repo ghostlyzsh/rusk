@@ -264,8 +264,10 @@ pub fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<AnyValue>
             match_expr(context, inner)
         }
         ExprKind::Effect(name, args, block) => {
-            effect_decl(context, name, args, block)?;
-            Ok(AnyValue::new_void(context))
+            effect_decl(context, name, args, block)
+        }
+        ExprKind::EffectCall(name, args) => {
+            effect_call(context, name, args)
         }
         _ => {
             Err(anyhow::anyhow!("Unimplemented expression"))
@@ -273,7 +275,7 @@ pub fn match_expr(context: &mut CodegenContext, expr: &Expr) -> Result<AnyValue>
     }
 }
 
-pub fn effect_decl(context: &mut CodegenContext, name: &String, args: &Vec<EffectArg>, block: &Block) -> Result<()> { unsafe {
+pub fn effect_decl(context: &mut CodegenContext, name: &String, args: &Vec<EffectArg>, block: &Block) -> Result<AnyValue> { unsafe {
     // For now, just emit the block of the effect
     let orig_bb = LLVMGetInsertBlock(context.builder);
 
@@ -290,7 +292,22 @@ pub fn effect_decl(context: &mut CodegenContext, name: &String, args: &Vec<Effec
     LLVMPositionBuilderAtEnd(context.builder, bb);
     emit_block(context, block)?;
     LLVMPositionBuilderAtEnd(context.builder, orig_bb);
-    Ok(())
+    Ok(AnyValue::new_void(context))
+} }
+
+pub fn effect_call(context: &mut CodegenContext, name: &String, args: &Vec<Expr>) -> Result<AnyValue> { unsafe {
+    let function = LLVMGetNamedFunction(context.module, (name.clone() + "\0").as_ptr() as *const i8);
+
+    let mut value_args = Vec::with_capacity(args.len() * 2);
+    for arg in args {
+        let value = match_expr(context, arg)?;
+        value_args.push(value.type_id);
+        value_args.push(value.value);
+    }
+    LLVMBuildCall2(context.builder, LLVMGlobalGetValueType(function), function,
+        value_args.as_mut_ptr(), value_args.len() as u32, c"".as_ptr());
+
+    Ok(AnyValue::new_void(context))
 } }
 
 pub fn if_stmt(context: &mut CodegenContext, cond: &Expr, then: &Block, else_expr: Option<&Expr>) -> Result<AnyValue> { unsafe {

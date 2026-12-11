@@ -106,6 +106,12 @@ impl Resolver {
                 self.scopes = previous_scope_stack;
                 Ok(())
             }
+            ExprKind::EffectCall(_, args) => {
+                for expr in args.iter_mut() {
+                    self.resolve_expr(expr)?;
+                }
+                Ok(())
+            }
         }
     }
     pub fn resolve_variable(&mut self, var: &Variable) -> Option<BindingId> {

@@ -72,6 +72,11 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
                     match ident.as_str() {
                         "if" => return self.if_expr(),
                         "effect" => return self.effect(),
+                        name if self.effects.as_ref()
+                            .map(|effects| effects.iter().any(|effect| effect.name == name))
+                            .unwrap_or(false) => {
+                                return self.effect_call();
+                            }
                         _ => {}
                     }
                 }
@@ -149,6 +154,33 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         } else {
             Err(self.error(Confused, Span::at(self.current_pos), "Something went wrong: Parser not given effects"))
         }
+    }
+    pub fn effect_call(&mut self) -> Result<Expr> {
+        let Token { kind: Ident(name), span: start_span } = self.next().unwrap() else {
+            panic!("Expected identifier for effect call, but got something else (how did this happen?)");
+        }; // consume effect name
+        // all of this is safe because we can't have gotten here if the effect doesn't exist
+        let effects = self.effects.as_ref().unwrap().clone();
+        let effect = effects.iter().find(|effect| effect.name == name).unwrap();
+
+        let mut expr_args = Vec::new();
+        loop {
+            if self.is_eof() {
+                break;
+            }
+            if let Some(Token { kind: Newline, .. }) = self.first() {
+                break;
+            }
+            expr_args.push(self.expr()?);
+        }
+        if expr_args.len() != effect.args.len() {
+            return Err(self.error(UnexpectedToken, Span::at(self.current_pos), "Received wrong number of arguments for effect call"));
+        }
+
+        Ok(Expr {
+            span: Span::new(start_span.start, expr_args.last().map(|expr| expr.span.end).unwrap_or(start_span.end)),
+            kind: ExprKind::EffectCall(name.clone(), expr_args),
+        })
     }
     pub fn if_expr(&mut self) -> Result<Expr> {
         let Token { span: if_span, .. } = self.next().unwrap(); // consume 'if'

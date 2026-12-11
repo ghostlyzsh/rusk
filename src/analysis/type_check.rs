@@ -25,6 +25,17 @@ impl TypeChecker {
                     span: expr.span,
                 })
             }
+            ast::ExprKind::EffectCall(name, args) => {
+                let mut typed_args = Vec::new();
+                for arg in args.iter() {
+                    typed_args.push(self.check_expr(arg)?);
+                }
+                Ok(typed_ast::Expr {
+                    kind: typed_ast::ExprKind::EffectCall(name.clone(), typed_args),
+                    ty: Ty::Void,
+                    span: expr.span,
+                })
+            }
             ast::ExprKind::Block(block) => {
                 self.check_block(block).map(|typed_block| typed_ast::Expr {
                     kind: typed_ast::ExprKind::Block(typed_block),

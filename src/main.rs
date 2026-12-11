@@ -59,7 +59,6 @@ fn main() -> Result<()> {
     if did_error {
         return Ok(());
     }
-    println!("{:#?}", effects);
 
     let mut parser = Parser::new(tokenize(&contents, 0), source_file.clone()).with_effects(effects);
     let mut exprs_result = Vec::new();
@@ -127,6 +126,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     println!("Finished type checking");
+    println!("Typed expressions: {:#?}", typed_exprs);
 
     let mut codegen_context = CodegenContext::new(source_file);
 
