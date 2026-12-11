@@ -90,11 +90,20 @@ impl Resolver {
             ExprKind::Group(inner) => self.resolve_expr(inner),
             ExprKind::Literal(_) => { Ok(()) }
             ExprKind::Effect(_, args, block) => {
-                self.scopes.push(Scope::new(ScopeType::Block));
+                let previous_scope_stack = self.scopes.clone();
+                self.scopes.clear();
+                let mut scope = Scope::new(ScopeType::Block);
+                scope.bindings.extend(args.iter_mut().map(|arg| {
+                    let binding_id = BindingId::new();
+                    arg.binding_id = Some(binding_id);
+                    (arg.name.clone(), binding_id)
+                }));
+                self.scopes.push(scope);
                 for expr in block.exprs.iter_mut() {
                     self.resolve_expr(expr)?;
                 }
-                self.scopes.pop();
+                self.scopes.clear();
+                self.scopes = previous_scope_stack;
                 Ok(())
             }
         }
@@ -109,6 +118,7 @@ impl Resolver {
     }
     pub fn resolve_or_create_variable(&mut self, var: &Variable) -> BindingId {
         if let Some(binding_id) = self.resolve_variable(var) {
+            println!("found binding id: {:?}", binding_id);
             binding_id
         } else {
             // Create a new binding

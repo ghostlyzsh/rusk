@@ -199,7 +199,7 @@ impl CodegenContext {
                     RuntimeFunction::DynamicLtEq => c"dynamic_lteq",
                     RuntimeFunction::DynamicEq => c"dynamic_eq",
                 };
-                LLVMGetNamedFunction(self.runtime_module, func_name.as_ptr())
+                LLVMGetNamedFunction(self.module, func_name.as_ptr())
             };
             self.runtime_functions.insert(func, llvm_func);
             llvm_func
@@ -277,13 +277,16 @@ pub fn effect_decl(context: &mut CodegenContext, name: &String, args: &Vec<Effec
     // For now, just emit the block of the effect
     let orig_bb = LLVMGetInsertBlock(context.builder);
 
-    let mut param_types = args.iter().map(|_| context.get_type(Ty::Any)).collect::<Vec<_>>();
+    let mut param_types = args.iter().map(|_| [context.type_id_type, context.value_type]).flatten().collect::<Vec<_>>();
     let function_type = LLVMFunctionType(LLVMVoidTypeInContext(context.context),
                                          param_types.as_mut_ptr(), param_types.len() as u32, LLVMBool::from(false));
     let function = LLVMAddFunction(context.module, (name.clone() + "\0").as_ptr() as *const i8,
         function_type);
-    
     let bb = LLVMAppendBasicBlockInContext(context.context, function, c"entry".as_ptr());
+
+    for arg in args {
+        context.named_values.insert(arg.binding_id.unwrap(), (arg.name.clone(), AnyValue::new(LLVMGetParam(function, 0), LLVMGetParam(function, 1))));
+    }
     LLVMPositionBuilderAtEnd(context.builder, bb);
     emit_block(context, block)?;
     LLVMPositionBuilderAtEnd(context.builder, orig_bb);

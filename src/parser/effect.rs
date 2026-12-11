@@ -90,6 +90,7 @@ impl<T: Iterator<Item = Token> + Clone> Parser<T> {
         let gt_token = self.next().unwrap();
         Ok(EffectArg {
             name: arg_name,
+            binding_id: None,
             span: Span::new(first.span.start, gt_token.span.end),
         })
     }

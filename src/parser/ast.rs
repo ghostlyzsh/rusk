@@ -11,6 +11,7 @@ pub struct Effect {
 #[derive(Debug, Clone, PartialEq)]
 pub struct EffectArg {
     pub name: String,
+    pub binding_id: Option<BindingId>,
     pub span: Span,
 }
 
